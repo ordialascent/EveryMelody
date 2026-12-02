@@ -1,1 +1,144 @@
 # EveryMelody
+
+**Every melody has a name.** Play, type, hum or upload a tune and get its name, a phrase in an invented, English-sounding language, like *Elodaidrutbroo Vi om Fodroo* (Happy Birthday). Type a name and hear its melody.
+
+The mapping is **deterministic and reversible**: the same melody always gets the same name, a name gives back exactly one melody, and no two melodies share a name. It works for every melody, of any length, with no dictionary and no database.
+
+Names are **not** one syllable per note. They are built with **morphology** (affixes and back-references inside words) and **syntax** (function words relating phrases) that describe the melody's *structure*. A name grows with how much new material a melody has, not with how many notes it has:
+
+| Melody | Notes | Name |
+| --- | --: | --- |
+| Twinkle, Twinkle (whole song) | 42 | Ifdodraza il Dribrodridreza Fidrobridrezaly Va |
+| Frère Jacques (whole round) | 32 | Addepraly Pabduly Liddrodribrepraly Latretoly |
+| Frère Jacques (first line) | 14 | Iddoprily Pibdely |
+| Mary Had a Little Lamb | 13 | Idrodriddolile Drilola Digle |
+| Ode to Joy (two lines) | 30 | Alebdaledrabredra il Draleddalidrailu Vi om Dredrolai |
+| Happy Birthday | 12 | Elodaidrutbroo Vi om Fodroo |
+
+## How it works
+
+### 1. Reduce the melody to its essence
+
+A melody is a list of notes, each with a pitch and a length. The canonical form keeps only:
+
+- the **step** from each note to the next, in semitones, so a melody has the same name in every key;
+- the **lengths as whole-number ratios** (divided by their greatest common divisor), so it has the same name at every tempo;
+- the **silence** after each note. Silence before the first note and after the last is dropped.
+
+### 2. Stems: new material
+
+Material that hasn't appeared before becomes a **stem**, one syllable per note:
+
+| Part of the syllable | Encodes | Alphabet |
+| --- | --- | --- |
+| consonants before the vowel | step from the previous note | `l` = same pitch; `b d g p t k f th sh st sp sc` = up 1–12 semitones; add `r` for down (`br` = down a semitone, `fr` = down a fifth) |
+| vowel | length (units) | `i a e o u ai ea oo` = 1–8 in the 1st, 3rd, 5th… syllable of a word; `o e i u a ea ai oo` in the 2nd, 4th, 6th… (see *Sound rules* below) |
+| consonants after the vowel | silence (units) | none, `n m l x nd ng mp nt` = 0–8 |
+
+The first word starts with a vowel because the first note has no step. Every later stem starts with the step from the previous word's last note.
+
+### Sound rules
+
+Three rules keep names sayable. None of them adds or loses information, and a name still has exactly one reading (see *Reversibility*).
+
+- **Ablaut.** Melodies are full of notes of the same length, and one vowel per length made names like *Ididibidididiba*. So stem syllables alternate between two vowel series, like *flip-flop* or *zig-zag*: 1 unit is *i–o*, 2 units *a–e*, 3 units *e–i*, 4 *o–u*, 5 *u–a*.
+- **Dissimilation.** The two series still collide sometimes (a 1-unit *o* after a 4-unit *o*). So a stem vowel never repeats the vowel just before it: where it would, it becomes *ai*, and a note that would be *ai* takes the repeated vowel instead. In each context that is still a one-to-one table of lengths and vowels. *Aledaidro* (C:2 C:2 D:3 C) has *dai* where the plain rule would give *de* after *le*.
+- **CV templates (bare consonants).** In Arabic, a word is a root of consonants poured into a template of consonant and vowel slots (*k-t-b* into CuCCiC: *kuttib*), and some slots have no vowel. Here, a consonant with no vowel after it is a note **as long as the note before**. The major scale is *Iddobdiddoba*: I-d-do-b-di-d-do-ba. It is allowed only where it is easy to say and to read: for the one-letter steps up (`b d g p t k f`, which close the syllable before like *ad-mit*, *ab-domen*, and are never codas); after a syllable with a vowel, no silence and no extension syllables; never twice in a row; never first or last in a stem. The encoder uses it wherever it is allowed, and ablaut counts only syllables with vowels.
+
+On a corpus of tunes, neighbouring syllables share a vowel 0.3% of the time (62% with one vowel per length, 2% with ablaut alone), and names are about 6% shorter.
+
+### 3. Morphology: structure
+
+| Morpheme | Meaning | Example |
+| --- | --- | --- |
+| `-za` | frequentative: every note but the last is sung twice | *Ifdodraza* = C C G G A A G |
+| `-ly` | the last block again | *Iddoprily* = (C D E C) twice |
+| `-dy`, `-fry`, … (step + `y`) | the last block again, moved by that step | *Iddody* = C D E, then D E F♯ |
+| `vi`, `va`, `ve`, `vo`, … | anaphor: the phrase 1, 2, 3, 4… back | *Ipgotbran Driprogran **Va*** |
+| `v…-de`, `v…-fre`, … | …transposed by that step | *Ipgotbran Driprogran **Vade*** |
+| `ul-` | …upside down (inverted) | *Ipgen **Ulvife*** |
+| `ir-` | …backwards (retrograde) | *Ipofyn **Irvi*** |
+
+Affixes stack: *Fidrobridrezaly* is a stem, with each note doubled, then the whole thing again. Bigger numbers (leaps beyond an octave, lengths above 8, silences above 8, references more than 8 words back) add extension syllables starting with `v`, `w` and `j`, so there are no limits. Codas (`n`, `m`, …) after any morpheme mean silence at that point.
+
+### 4. Syntax: sentences
+
+```
+Name        := Constituent+
+Constituent := Clause ("il" Clause)*       coordination
+Clause      := Content ("om" Content)?     variation
+```
+
+| Construction | Meaning | Example |
+| --- | --- | --- |
+| `X om Y` | phrase X, with its last \|Y\| notes replaced by Y ("same line, new ending") | Happy Birthday: *Elodaidrutbroo **Vi om Fodroo*** |
+| `X il Y` | X then Y as **one constituent**: a later anaphor brings the whole group back | Twinkle: *Ifdodraza **il** Dribrodridreza Fidrobridrezaly **Va*** |
+
+"Phrases back" (`vi`, `va`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Va* is two constituents back, which is the whole *Ifdodraza il Dribrodridreza* group.
+
+Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `il` so it can be pointed at as one phrase. Ode to Joy's first line is two words, and its second line is that line with a new ending:
+
+> *Alebdaledrabredra **il** Draleddalidrailu **Vi om** Dredrolai*
+
+A group is only formed if no other word still needs to point at one of its members on its own.
+
+Function words are lower-case and vowel-initial. Only the first word of a name can start with a vowel (other than the `ul-` and `ir-` prefixes), so function words and content words can never be confused.
+
+The small fixed pieces (`il`, `om`, `vi`, `ul-`, `ir-`, `-za`) are made of the language's own sounds rather than borrowed English (*and*, *on*, *hi*, *un-*, *re-*, *-zzle* until version 6). The function words are a vowel plus one of the codas, the shape of a reduced syllable.
+
+A stem never runs across a phrase ending (a silence or long note), because joining phrases is syntax's job, not a word's.
+
+### 5. Reversibility
+
+- **Decoding** first parses the sentence (function words), then reads each content word with a backtracking parser that finds *every* way to read it. The sounds are chosen so that there is always exactly one.
+- **This is proved, not just tested.** The word grammar is regular, so `tests/unambiguity.test.ts` builds it as a finite automaton in which each accepting path is one reading, and searches the product of the automaton with itself for two different paths over the same letters. There are none, so **no word of any length has two readings**. The automaton is checked against the real parser on thousands of random strings (same number of readings), and the checker is checked too: let `l` be a bare consonant and it finds *illi* (coda *l* or bare *l*?). The sentence grammar is LL(1); the test also enumerates every sequence of up to 9 words. Thousands of random words and sentences round-trip as well.
+- **Encoding** is deterministic and works phrase by phrase (phrases end at silences and long notes):
+  1. If the whole phrase is a repeat, transposition, inversion or retrograde of earlier phrases, or one of them with a new ending, it is named that way (`Vi`, `Vade`, `Ulvi…`, `Vi om …`), with earlier words grouped by `il` if needed.
+  2. Otherwise the phrase is new material, laid out by **dynamic programming**: the cheapest sequence of words, counting letters, a cost for each word break inside the phrase (lower after a note longer than the next, a natural sub-phrase point), and penalties for very long words and stray one-note words. Words may use any morphology (`-za`, copies, references to phrases already named), and a word may run into the next phrase if it ends exactly at a phrase end (*Pibidaly*).
+  3. The result is checked: it must expand back to exactly the input.
+- **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilofilo Dilodra* spells out what *Ifdodraza* says with an affix, *Idodibodidodibe* writes the vowels that *Iddobdiddoba* leaves out, and *Ade* is *Ido* with doubled lengths.
+
+Spaces separate words and matter. Case, accents and punctuation don't: hyphens work as spaces.
+
+A note on limits: no reversible code can make *every* melody's name short (there are more long melodies than short names). Morphology makes **structured** melodies (repetition, sequences, doubled notes, inversions, returns) short. Random note sequences still need roughly one syllable per note.
+
+### Ideas for later
+
+- **More syntax**: variations that change the *start* of a phrase, endings of a different length, nested groups.
+- **Metre-aware phrasing**: use beats and bar lines (when known) to choose word breaks.
+- **Diatonic sequences**: copies that move within a scale rather than by exact semitones.
+- **Richer templates**: more rhythm patterns as consonant–vowel templates (dotted rhythms, long–short pairs).
+- **A real-word phrase view** of the same canonical melody.
+
+## Input methods
+
+- **Piano**: click the on-screen keyboard or use the computer keyboard (`A`–`K` and `W E T Y U`; `Z`/`X` change octave; `1`–`8` set the length; `Space` adds a rest).
+- **Notation**: `C4 D4 E4:2 r G4:1/2 F#4:1.5 Bb3`. Each note is a pitch plus an optional length in beats.
+- **Sing / hum**: microphone → YIN pitch tracking → note segmentation → rhythm quantisation. Everything runs in the browser.
+- **Audio file**: the same pipeline, for any format the browser can decode.
+- **MIDI file**: takes the top line (highest note) across all non-drum tracks.
+- **Name**: type or paste a name, or open a link such as `…/#Ilofilo-Dilodra`.
+
+## Development
+
+```sh
+npm install
+npm run dev      # local dev server
+npm test         # round trips, uniqueness, grammar fuzzing (one reading per word), audio/MIDI tests
+npm run build    # static site in dist/
+```
+
+The codec in `src/codec/` (`morphology.ts` for words, `syntax.ts` for sentences and the encoder) is pure TypeScript with no dependencies and can be used on its own:
+
+```ts
+import { encode, decode, realize } from './src/codec';
+import { parseNotation } from './src/notation';
+
+encode(parseNotation('C4 C4 G4 G4 A4 A4 G4:2')).name; // "Ifdodraza"
+decode('Ifdodraza').words[0].morphemes;              // stems + "za", each with a gloss and its notes
+realize(decode('Ifdodraza').canonical, 60);          // back to MIDI pitches + durations
+```
+
+Pushes to `main` run the tests and deploy to GitHub Pages through GitHub Actions (`.github/workflows/deploy.yml`).
+
+**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 6`: invented function words and affixes; 5 CV templates and dissimilation; 4 added ablaut; 3 syntax; 2 was morphology only; 1 was one syllable per note).
