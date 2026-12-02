@@ -105,7 +105,7 @@ A note on limits: no reversible code can make *every* melody's name short (there
 
 ### 6. English phrases
 
-The toggle above the name shows the same melody as a phrase of real English words, and you can type phrases too. *Frère Jacques* is *Iddosily Pibdely*, or:
+Above the name, the same melody is spelled as a phrase of real English words. Type in either box and the other follows. *Frère Jacques* is *Iddosily Pibdely*, or:
 
 > The knotted walrus burrowed beyond the coconut, and the nimble hedgehog slept.
 

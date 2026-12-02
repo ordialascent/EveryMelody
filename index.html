@@ -22,13 +22,10 @@
     <main>
       <section class="hero">
         <p class="eyebrow">Every melody has a name</p>
-        <div id="view" class="view" role="group" aria-label="Show as">
-          <button type="button" data-view="name" aria-pressed="true">Name</button>
-          <button type="button" data-view="phrase" aria-pressed="false">English phrase</button>
-        </div>
+        <label class="visually-hidden" for="phrase">English phrase</label>
+        <textarea id="phrase" class="phrase" rows="1" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Type a phrase…"></textarea>
         <label class="visually-hidden" for="name">Name</label>
         <textarea id="name" class="name" rows="1" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a name…"></textarea>
-        <p id="alt" class="alt"></p>
         <p id="status" class="status" aria-live="polite"></p>
         <div id="breakdown" class="breakdown" aria-label="Syllable breakdown"></div>
       </section>
@@ -102,8 +99,8 @@
         </div>
       </section>
 
-      <section class="how" id="how">
-        <h2>How it works</h2>
+      <details class="how" id="how">
+        <summary><h2>How it works</h2></summary>
         <div class="how-grid">
           <div>
             <h3>1 · Reduce the melody to its essence</h3>
@@ -125,10 +122,12 @@
             <h3>3 · Reverse it</h3>
             <p>Every affix and sound is chosen so that each word splits into stems and affixes in <strong>exactly one way</strong>, and function words can never be mistaken for content words (only the first word of a name starts with a vowel). This is proved: the test suite turns the word grammar into a finite automaton and shows that no word, of any length, has two readings. So a name reads back into exactly one melody.</p>
             <p>The encoder always picks the same spelling for the same melody, so every melody has exactly one name. Other valid spellings, like <em>Iloflidlora</em> for <em>Ifdoraza</em>, are <em>aliases</em> that point to the real name. There are no limits: big leaps, long notes and long silences add extra syllables starting with <em>v</em>, <em>w</em> and <em>j</em>.</p>
+            <h3>The English phrase</h3>
+            <p>The line above each name spells the same name in ordinary words. A fixed letter model packs the name into as few bits as possible (exact arithmetic coding), and the bits pick words from four fixed lists: <em>the ADJECTIVE NOUN VERB PREPOSITION the NOUN</em>. Reading the words back gives the bits, the bits give the name, and the name gives the melody.</p>
           </div>
         </div>
         <div id="alphabet" class="alphabet"></div>
-      </section>
+      </details>
     </main>
 
     <footer class="foot">
