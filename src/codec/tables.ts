@@ -17,7 +17,7 @@
  * so treat them as frozen once names are in the wild (see VERSION).
  */
 
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
 export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
@@ -57,12 +57,17 @@ export function digitFor(vowel: number, odd: boolean, prev = -1): number {
 }
 
 /**
- * Onsets for upward steps of 1..12 semitones (index 0 = 1 semitone).
- * The matching downward step is the same consonant followed by "r":
- * b = up a semitone, br = down a semitone, f = up a fifth, fr = down a fifth, ...
+ * Onsets for steps of 1..12 semitones (index 0 = 1 semitone).
+ *
+ * Up is a stop: a closure and a burst, like the tension of a rising line.
+ * Down is a continuant (nasal, liquid, fricative): smooth, like the release
+ * of a falling one. The commonest steps get the simplest consonants, and the
+ * sonorants l m n r s are the sounds people rate most beautiful in English
+ * words (Crystal 1995), so names flow instead of clattering through dr/br.
+ * b = up a semitone, m = down a semitone, d = up a tone, r = down a tone ...
  */
-export const UP_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f', 'th', 'sh', 'st', 'sp', 'sc'] as const;
-export const DOWN_ONSETS = UP_ONSETS.map((o) => o + 'r');
+export const UP_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f', 'th', 'st', 'sp', 'sc', 'ch'] as const;
+export const DOWN_ONSETS: readonly string[] = ['m', 'r', 'n', 's', 'sh', 'sl', 'sm', 'sn', 'sw', 'shr', 'str', 'scr'];
 
 /**
  * CV template: a syllable may be a bare consonant with no vowel, meaning "the

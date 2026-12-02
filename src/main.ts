@@ -293,7 +293,7 @@ function randomMelody(): Melody {
 $('#random').addEventListener('click', () => setMelody(randomMelody(), 'editor'));
 
 // ---------------------------------------------------------------------------
-// URL hash: #Ilofilo-Dilodra
+// URL hash: #Ifdoraza-Rimorireza
 
 let lastHash = '';
 function updateHash() {
@@ -577,10 +577,10 @@ const morph = table(
   [
     [`-${ZZLE}`, 'every note but the last, sung twice', `${named('C4 C4 G4 G4 A4 A4 G4:2')} = C C G G A A G`],
     ['-ly', 'the last block again', `${named('C4 D4 E4 C4 C4 D4 E4 C4')} = (C D E C) twice`],
-    ['-dy, -fry…', 'again, moved by that step', `${named('C4 D4 E4 D4 E4 F#4')} = C D E, again up a tone`],
+    ['-dy, -ry, -smy…', 'again, moved by that step', `${named('C4 D4 E4 D4 E4 F#4')} = C D E, again up a tone`],
     [`${ANA_HEAD}i, ${ANA_HEAD}a, ${ANA_HEAD}e…`, 'the word 1, 2, 3… back', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r C4 E4 G4 C5 B4:2')} (phrase 1 returns)`],
-    [`${ANA_HEAD}…-de, -fre…`, '…moved by that step', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r D4 F#4 A4 D5 C#5:2')} (a tone higher)`],
-    [`${PRE_INV}-`, '…upside down', `${named('C4 E4 G4:2 r G4 Eb4 C4:2')}`],
+    [`${ANA_HEAD}…-de, -re…`, '…moved by that step', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r D4 F#4 A4 D5 C#5:2')} (a tone higher)`],
+    [`${PRE_INV}-`, '…upside down', `${named('C4 D4 E4 G4:2 r G4 F4 Eb4 C4:2')}`],
     [`${PRE_RETRO}-`, '…backwards', `${named('C4 E4 G4 B4 r B4 G4 E4 C4')}`],
   ],
   [0],
