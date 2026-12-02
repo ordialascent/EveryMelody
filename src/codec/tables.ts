@@ -80,7 +80,6 @@ export const DOWN_ONSETS = UP_ONSETS.map((o) => o + 'r');
  * Ablaut counts only syllables with vowels.
  */
 export const BARE_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f'] as const;
-export const MAX_BARE_STEP = BARE_ONSETS.length;
 
 /** Onset for a repeated pitch (a step of 0). */
 export const SAME_ONSET = 'l';

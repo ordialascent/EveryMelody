@@ -18,7 +18,7 @@
 import {
   ANA_HEAD,
   BASE_C,
-  MAX_BARE_STEP,
+  BARE_ONSETS,
   BASE_V,
   CODAS,
   COPY_NUC,
@@ -177,8 +177,8 @@ export function bareSyllables(p: StemPlan): boolean[] {
     const prevStep = i === 1 ? p.junction : prev.step;
     bare[i] =
       !bare[i - 1] &&
-      n.step >= 1 &&
-      n.step <= MAX_BARE_STEP &&
+      Math.abs(n.step) <= MAX_STEP &&
+      (BARE_ONSETS as readonly string[]).includes(stepToOnset(n.step)) &&
       n.dur === prev.dur &&
       n.rest === 0 &&
       prev.rest === 0 &&
@@ -410,7 +410,7 @@ class Parser {
 
   /** A bare consonant (CV template): one of the BARE_ONSETS with no vowel. */
   bare(i: number): R<number>[] {
-    return this.onsets(i).filter((o) => o.v >= 1 && o.v <= MAX_BARE_STEP);
+    return this.onsets(i).filter((o) => (BARE_ONSETS as readonly string[]).includes(stepToOnset(o.v)));
   }
 
   /** onset? vowel octave-mods duration-mods rest */
