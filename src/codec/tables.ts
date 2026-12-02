@@ -1,0 +1,103 @@
+/**
+ * The EveryMelody alphabet.
+ *
+ * A name is a string of syllables. Every note of a melody becomes one *main*
+ * syllable (onset + vowel + optional coda), sometimes followed by *modifier*
+ * syllables that extend the range of a value (huge leaps, very long notes,
+ * very long rests).
+ *
+ *   onset  (consonants before the vowel)  -> the pitch step from the previous note
+ *   vowel                                 -> how long the note lasts
+ *   coda   (consonants after the vowel)   -> how long the silence after it lasts
+ *
+ * The first note has no previous note, so its syllable has no onset: every
+ * name starts with a vowel.
+ *
+ * These tables are the whole "dictionary". Changing them changes every name,
+ * so treat them as frozen once names are in the wild (see VERSION).
+ */
+
+export const VERSION = 1;
+
+/** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
+export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
+
+/**
+ * Onsets for upward steps of 1..12 semitones (index 0 = 1 semitone).
+ * The matching downward step is the same consonant followed by "r":
+ * b = up a semitone, br = down a semitone, f = up a fifth, fr = down a fifth, ...
+ */
+export const UP_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f', 'th', 'sh', 'st', 'sp', 'sc'] as const;
+export const DOWN_ONSETS = UP_ONSETS.map((o) => o + 'r');
+
+/** Onset for a repeated pitch (a step of 0). */
+export const SAME_ONSET = 'l';
+
+/**
+ * Codas for the rest that follows a note, in units (index = rest length).
+ * Index 0 (no coda) means the next note follows immediately.
+ */
+export const CODAS = ['', 'n', 'm', 'l', 'x', 'nd', 'ng', 'mp', 'nt'] as const;
+
+/**
+ * Modifier syllables. Each is a fixed onset + a vowel used as a digit
+ * (bijective base VOWELS.length, most significant first). They follow the main
+ * syllable of the note they modify, in this order.
+ */
+export const MOD_OCTAVE = 'v'; // adds octaves to the leap of the main onset
+export const MOD_DURATION = 'w'; // adds multiples of VOWELS.length to the duration
+export const MOD_REST = 'y'; // adds multiples of CODAS.length to the rest
+
+export const MOD_ONSETS = [MOD_OCTAVE, MOD_DURATION, MOD_REST] as const;
+
+export const BASE_V = VOWELS.length;
+export const BASE_C = CODAS.length;
+export const MAX_STEP = UP_ONSETS.length; // 12: an octave
+
+/** Every onset that may start a non-initial syllable. */
+export const ALL_ONSETS: readonly string[] = [SAME_ONSET, ...UP_ONSETS, ...DOWN_ONSETS, ...MOD_ONSETS];
+
+export const VOWEL_LETTERS = new Set(['a', 'e', 'i', 'o', 'u']);
+
+/** Interval (semitones, -12..12) for a main onset, or undefined if it is not one. */
+export function onsetToStep(onset: string): number | undefined {
+  if (onset === SAME_ONSET) return 0;
+  const up = (UP_ONSETS as readonly string[]).indexOf(onset);
+  if (up >= 0) return up + 1;
+  const down = DOWN_ONSETS.indexOf(onset);
+  if (down >= 0) return -(down + 1);
+  return undefined;
+}
+
+/** Main onset for a step in -12..12. */
+export function stepToOnset(step: number): string {
+  if (step === 0) return SAME_ONSET;
+  if (step > 0) return UP_ONSETS[step - 1];
+  return DOWN_ONSETS[-step - 1];
+}
+
+/** Human description of an interval, for the breakdown UI. */
+export function describeStep(step: number): string {
+  if (step === 0) return 'same pitch';
+  const names: Record<number, string> = {
+    1: 'a semitone',
+    2: 'a whole tone',
+    3: 'a minor third',
+    4: 'a major third',
+    5: 'a fourth',
+    6: 'a tritone',
+    7: 'a fifth',
+    8: 'a minor sixth',
+    9: 'a major sixth',
+    10: 'a minor seventh',
+    11: 'a major seventh',
+    12: 'an octave',
+  };
+  const m = Math.abs(step);
+  const dir = step > 0 ? 'up' : 'down';
+  if (m <= 12) return `${dir} ${names[m]}`;
+  const oct = Math.floor(m / 12);
+  const rem = m % 12;
+  const octs = oct === 1 ? 'an octave' : `${oct} octaves`;
+  return rem === 0 ? `${dir} ${octs}` : `${dir} ${octs} + ${names[rem]}`;
+}
