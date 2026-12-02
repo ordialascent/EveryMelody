@@ -116,6 +116,108 @@ The phrase spells the **name**, so it is exactly as reversible:
 
 Reading a phrase back only looks at the list words in order. *The*, *and*, case and punctuation are ignored. A phrase is about 2.4 bits per letter of the name, so typically a sentence or two. Links still carry the name.
 
+### 7. Formal grammar
+
+The same rules written only as a grammar: rewrite rules in Chomsky's notation for structure, and rules in the notation of *The Sound Pattern of English* (`A → B / C __ D`) for sounds.
+
+**Syntax**
+
+```
+S    → Con₀ Con*                  a name
+Con₀ → Cl₀ (il Cl)*               the first word is W₀
+Con  → Cl (il Cl)*                X il Y  = one group that can return as a whole
+Cl₀  → W₀ (om W)?
+Cl   → W (om W)?                  X om Y  = phrase X with a new ending Y
+```
+
+**Morphology**
+
+```
+W₀   → Stem₀ Copy*                the first word: a stem, nothing to point back to
+W    → Stem Copy*
+W    → Ana Copy*
+
+Stem₀ → σ₀ σ* (za Rest)?          -za: every note before the last is sung twice
+Stem  → σ⁺ (za Rest)?
+
+σ₀   → N Dur Rest                 the first note has no step, so no onset
+σ    → On N Oct Dur Rest          a full syllable: step, length, silence
+σ    → B                          a bare consonant (licensing rules below)
+
+Ana  → (ul)? (ir)? v N Dur Rest            Vi, Va… = an earlier phrase again
+Ana  → (ul)? (ir)? v N Dur On e Oct Rest   … moved by a step (-Ce)
+Copy → On y Oct Rest                       -ly, -dy… = the last block again (moved)
+
+Oct  → (v N)*                     extra octaves (only if On ≠ l)
+Dur  → (w N)*                     extra multiples of 8 units of length
+Rest → (j N)* Coda                silence: multiples of 9, then the coda
+```
+
+*ul-* turns the phrase upside down and *ir-* plays it backwards. In an `Ana` word, the vowel and its *w*-syllables say how many phrases back.
+
+**Lexicon**
+
+```
+On   → l                                        step 0
+     | b d g p t k f th st sp sc ch             steps +1 … +12
+     | m r n s sh sl sm sn sw shr str scr       steps −1 … −12
+B    → b d g p t k f                            steps +1 … +7, no vowel
+N    → i a e o u ai ea oo                       digits 0 … 7
+Coda → ∅ n m l x nd ng mp nt                    0 … 8
+```
+
+How the pieces become numbers:
+
+- **Length** = digit of the main vowel + 1 + 8·k, where k is read from the *w*-syllables in bijective base 8.
+- The *v*- and *j*-syllables are read the same way, counting extra octaves and multiples of 9 units of silence.
+- Bijective base 8 has no zero digit, so every number has exactly one spelling.
+
+**Sound rules**
+
+These apply in order inside each stem. In them, σ̇ is a syllable with a vowel and σ̇ᵢ is the *i*-th such syllable.
+
+1. *Ablaut*: vowels alternate like *flip-flop*.
+   ```
+   N → ablaut(N) / σ̇ᵢ[ __ ],  i odd
+
+   ablaut:  i→o  a→e  e→i  o→u  u→a  ai→ea  ea→ai  oo→oo
+   ```
+2. *Dissimilation*: never the same vowel twice in a row. X is anything between the two vowels, and α ≠ ai.
+   ```
+   [N α]  → ai    / [N α] X __
+   ai     → [N α] / [N α] X __
+   ```
+3. *CV template*: a bare consonant.
+   ```
+   σ → B / σ̇[plain] __ σ
+   ```
+   - It applies only when the bare note is as long as the note before, with no silence before or after it.
+   - σ̇[plain] is a syllable with a vowel, no *v*, *w* or *j* syllables, and an empty coda.
+   - So a bare consonant is never first, never last, and never follows another bare one.
+   - The encoder applies the rule greedily from left to right. Spellings that skip it still decode, as aliases.
+4. *Initial vowels*: only W₀ starts with a vowel.
+   - Function words (*il*, *om*) also start with one, but they never come first.
+   - Every other word starts with an onset, or with *ul-*, *ir-* or *v*.
+   - So a function word can never be mistaken for a content word.
+
+**Where it sits in the Chomsky hierarchy**
+
+- **Regular (Type 3).** The context the sound rules need is finite: whether the syllable is odd, the previous vowel, and whether the previous syllable is plain. A finite-state automaton can carry all of it.
+- **Unambiguous.** `tests/unambiguity.test.ts` builds exactly this automaton and proves that no string has two readings.
+- **What `Ana` refers to is meaning, not syntax.** The phrase that *vi* points back to is resolved after parsing.
+
+**English phrase layer** (a separate code over the name)
+
+```
+P   → Cl (, Cl)* , and Cl'  |  Cl'
+Cl  → the A Nn V Pr the Nn
+Cl' → Cl  |  the A Nn V
+
+|A| = 256   |Nn| = 512   |V| = 128   |Pr| = 16
+```
+
+Each word carries log₂ of its list's size in bits.
+
 ### Ideas for later
 
 - **More syntax**: variations that change the *start* of a phrase, endings of a different length, nested groups.
