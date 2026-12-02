@@ -49,10 +49,10 @@ const keyOut = $('#key-out');
 
 let melody: Melody = [];
 let encoded: Encoded | null = null;
-let chips: HTMLElement[][] = []; // per note: its syllable chips
+let chips: Chip[] = [];
 const player = new Player();
 
-const roll = new PianoRoll($('#roll'), (n) => highlightNote(n));
+const roll = new PianoRoll($('#roll'), (n) => hoverNote(n));
 
 function firstPitch(m: Melody): number | null {
   return m.find((e) => e.pitch !== null)?.pitch ?? null;
@@ -135,80 +135,76 @@ nameInput.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// Breakdown chips
+// Breakdown: one chip per morpheme, grouped by word
 
-function stepLabel(step: number, i: number) {
-  if (i === 0) return '♪';
-  if (step === 0) return '=';
-  return (step > 0 ? '↑' : '↓') + Math.abs(step);
+interface Chip {
+  el: HTMLElement;
+  notes: Set<number>;
 }
 
 function renderBreakdown() {
   breakdownEl.innerHTML = '';
   chips = [];
   if (!encoded) return;
-  const enc = encoded;
-  for (const word of enc.words) {
+  for (const word of encoded.words) {
     const w = document.createElement('div');
     w.className = 'word';
-    for (const ni of word) {
-      const spelling = enc.notes[ni];
-      const list: HTMLElement[] = [];
-      for (const s of spelling.syllables) {
-        const c = document.createElement('span');
-        c.className = 'syl' + (s.kind === 'main' ? '' : ' mod');
-        const t = document.createElement('span');
-        t.className = 't';
-        const o = document.createElement('span');
-        o.className = 'o';
-        o.textContent = s.onset;
-        const co = document.createElement('span');
-        co.className = 'c';
-        co.textContent = s.coda;
-        t.append(o, s.vowel, co);
-        const m = document.createElement('span');
-        m.className = 'm';
-        const n = spelling.note;
-        m.textContent =
-          s.kind === 'main'
-            ? `${stepLabel(n.step, ni)} ${n.dur}${n.rest ? ` ·${n.rest}` : ''}`
-            : { octave: '+oct', duration: '+len', rest: '+rest' }[s.kind as 'octave' | 'duration' | 'rest'];
-        c.title = spelling.meaning;
-        c.append(t, m);
-        c.addEventListener('mouseenter', () => highlightNote(ni));
-        c.addEventListener('mouseleave', () => highlightNote(null));
-        c.addEventListener('click', () => {
-          const p = melodyPitchOfNote(ni);
-          if (p !== null) blip(p);
-        });
-        list.push(c);
-        w.appendChild(c);
-      }
-      chips.push(list);
+    for (const mo of word.morphemes) {
+      const c = document.createElement('span');
+      c.className = `syl k-${mo.kind}`;
+      const t = document.createElement('span');
+      t.className = 't';
+      t.textContent = mo.text;
+      const m = document.createElement('span');
+      m.className = 'm';
+      m.textContent = mo.label;
+      c.title = mo.gloss;
+      c.append(t, m);
+      const notes = new Set(mo.notes);
+      c.addEventListener('mouseenter', () => highlightNotes(mo.notes));
+      c.addEventListener('mouseleave', () => highlightNotes([]));
+      c.addEventListener('click', () => playNotes(mo.notes));
+      chips.push({ el: c, notes });
+      w.appendChild(c);
     }
     breakdownEl.appendChild(w);
   }
 }
 
-function melodyPitchOfNote(i: number): number | null {
-  const notes = melody.filter((e) => e.pitch !== null);
-  return notes[i]?.pitch ?? null;
+/** Notes of the melody (no rests), in order: index = note index used by the codec. */
+function soundingNotes(): { pitch: number; dur: number }[] {
+  return melody.filter((e) => e.pitch !== null) as { pitch: number; dur: number }[];
 }
 
-let hovered: number | null = null;
-function highlightNote(n: number | null) {
-  if (hovered !== null) chips[hovered]?.forEach((c) => c.classList.remove('active'));
-  hovered = n;
-  if (n !== null) chips[n]?.forEach((c) => c.classList.add('active'));
-  roll.highlight(n);
+function playNotes(idx: number[]) {
+  const notes = soundingNotes();
+  let t = 0;
+  for (const i of idx.slice(0, 32)) {
+    const n = notes[i];
+    if (!n) continue;
+    const secs = (n.dur * 60) / Number(tempo.value);
+    setTimeout(() => blip(n.pitch, secs * 0.9), t * 1000);
+    t += secs;
+  }
 }
 
-let playingChip: number | null = null;
+function highlightNotes(idx: number[]) {
+  const set = new Set(idx);
+  for (const c of chips) c.el.classList.toggle("active", [...c.notes].some((n) => set.has(n)));
+  roll.highlight(idx);
+}
+
+/** Hovering a note in the roll: light up the morphemes that produce it. */
+function hoverNote(n: number | null) {
+  for (const c of chips) c.el.classList.toggle('active', n !== null && c.notes.has(n));
+  roll.highlight(n === null ? [] : [n]);
+}
+
+let playingNote: number | null = null;
 function markPlaying(n: number | null) {
-  if (n === playingChip) return;
-  if (playingChip !== null) chips[playingChip]?.forEach((c) => c.classList.remove('playing'));
-  playingChip = n;
-  if (n !== null) chips[n]?.forEach((c) => c.classList.add('playing'));
+  if (n === playingNote) return;
+  playingNote = n;
+  for (const c of chips) c.el.classList.toggle('playing', n !== null && c.notes.has(n));
 }
 
 // ---------------------------------------------------------------------------
@@ -554,8 +550,26 @@ function example(c: Canonical) {
   return encodeCanonical(c).name;
 }
 
+
+const named = (notation: string) => encode(parseNotation(notation)).name;
+const morph = table(
+  'Morphology: affixes describe structure',
+  ['Affix', 'Means', 'Example'],
+  [
+    ['-zzle', 'every note but the last, sung twice', `${named('C4 C4 G4 G4 A4 A4 G4:2')} = C C G G A A G`],
+    ['-ly', 'the last block again', `${named('C4 D4 E4 C4 C4 D4 E4 C4')} = (C D E C) twice`],
+    ['-dy, -fry…', 'again, moved by that step', `${named('C4 D4 E4 D4 E4 F#4')} = C D E, again up a tone`],
+    ['hi, ha, he…', 'the word 1, 2, 3… back', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r C4 E4 G4 C5 B4:2')} (phrase 1 returns)`],
+    ['h…-de, -fre…', '…moved by that step', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r D4 F#4 A4 D5 C#5:2')} (a tone higher)`],
+    ['un-', '…upside down', `${named('C4 E4 G4:2 r G4 Eb4 C4:2')}`],
+    ['re-', '…backwards', `${named('C4 E4 G4 B4 r B4 G4 E4 C4')}`],
+  ],
+  [0],
+);
+morph.classList.add('wide');
 const alphabet = $('#alphabet');
 alphabet.append(
+  morph,
   table(
     'Consonants before the vowel: the step',
     ['Step', 'Up', 'Down'],

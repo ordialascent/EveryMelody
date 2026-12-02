@@ -1,16 +1,18 @@
 # EveryMelody
 
-**Every melody has a name.** Play, type, hum or upload a tune and get its name, an English-sounding word or phrase like *Ilifili Dilidra Drilibrili Drilidra*. Type a name and hear its melody.
+**Every melody has a name.** Play, type, hum or upload a tune and get its name, an English-sounding phrase like *Ifididrazzle Dribridridrazzle*. Type a name and hear its melody.
 
-The mapping is **deterministic and reversible**: the same melody always gets the same name, a name gives back exactly one melody, and no two melodies share a name. It works for every melody, of any length, with no dictionary and no database: the name *is* the melody, spelled differently.
+The mapping is **deterministic and reversible**: the same melody always gets the same name, a name gives back exactly one melody, and no two melodies share a name. It works for every melody, of any length, with no dictionary and no database.
 
-| Melody | Name |
-| --- | --- |
-| Twinkle, Twinkle, Little Star | Ilifili Dilidra Drilibrili Drilidra |
-| Ode to Joy | Alabada Ladrabradra Draladada Ledrilo |
-| Happy Birthday | Elidodro Tobroo Prelidodro Fodroo |
-| Frère Jacques | Ididipri Lididipri Pibida Gribida |
-| Major scale | Ididibi Dididiba |
+Names are **not** one syllable per note. They are built with morphological rules (affixes, back-references, derivation) that describe the melody's *structure*, so a name grows with how much new material a melody has, not with how many notes it has:
+
+| Melody | Notes | Name |
+| --- | --: | --- |
+| Twinkle, Twinkle (whole song) | 42 | Ifididrazzle Dribridridrazzle Fidribridrazzlely He He |
+| Frère Jacques (whole round) | 32 | Adadapraly Pabadoly Lididridribrapraly Latratoly |
+| Frère Jacques (first line) | 14 | Ididiprily Pibidaly |
+| Mary Had a Little Lamb | 13 | Idridridi Dililadry Digila |
+| Happy Birthday | 12 | Elidodrotobroo Prelidodrofodroo |
 
 ## How it works
 
@@ -22,37 +24,48 @@ A melody is a list of notes, each with a pitch and a length. The canonical form 
 - the **lengths as whole-number ratios** (divided by their greatest common divisor), so it has the same name at every tempo;
 - the **silence** after each note. Silence before the first note and after the last is dropped.
 
-Time signatures, key and tempo are not part of a melody's identity.
+### 2. Stems: new material
 
-### 2. Spell every note as one syllable
+Material that hasn't appeared before becomes a **stem**, one syllable per note:
 
 | Part of the syllable | Encodes | Alphabet |
 | --- | --- | --- |
 | consonants before the vowel | step from the previous note | `l` = same pitch; `b d g p t k f th sh st sp sc` = up 1–12 semitones; add `r` for down (`br` = down a semitone, `fr` = down a fifth) |
 | vowel | length (units) | `i a e o u ai ea oo` = 1–8 |
-| consonants after the vowel | silence after it (units) | none, `n m l x nd ng mp nt` = 0–8 |
+| consonants after the vowel | silence (units) | none, `n m l x nd ng mp nt` = 0–8 |
 
-The first note has no previous note, so **every name starts with a vowel**.
+The first word starts with a vowel because the first note has no step. Every later stem starts with the step from the previous word's last note.
 
-Bigger values add **extension syllables** after the note's syllable. Their vowel is a digit in bijective base 8: `v…` adds octaves to a leap, `w…` adds multiples of 8 to a length, and `y…` adds multiples of 9 to a silence. That puts no limit on leaps, lengths or melody size.
+### 3. Morphology: structure
 
-Spaces and capital letters are decoration. A word ends after a silence, after a long note, or after four notes. Decoding ignores case, spaces, hyphens and punctuation.
+| Morpheme | Meaning | Example |
+| --- | --- | --- |
+| `-zzle` | frequentative: every note but the last is sung twice | *Ifididrazzle* = C C G G A A G |
+| `-ly` | the last block again | *Ididiprily* = (C D E C) twice |
+| `-dy`, `-fry`, … (step + `y`) | the last block again, moved by that step | *Idididy* = C D E, then D E F♯ |
+| `hi`, `ha`, `he`, `ho`, … | anaphor: the word 1, 2, 3, 4… back | *Ipigitibran Driprigran **Ha*** |
+| `h…-de`, `h…-fre`, … | …transposed by that step | *Ipigitibran Driprigran **Hade*** |
+| `un-` | …upside down (inverted) | *Ipigan **Unhife*** |
+| `re-` | …backwards (retrograde) | *Ipifyn **Rehi*** |
 
-### 3. Why it reverses
+Affixes stack: *Fidribridrazzlely* is a stem, with each note doubled, then the whole thing again. Bigger numbers (leaps beyond an octave, lengths above 8, silences above 8, references more than 8 words back) add extension syllables starting with `v`, `w` and `j`, so there are no limits. Codas (`n`, `m`, …) after any morpheme mean silence at that point.
 
-Every syllable after the first starts with a consonant, so vowel groups mark the syllables. The alphabet is chosen so that **every consonant cluster between two vowels splits into "ending + next start" in exactly one way**. The test suite checks this for every pair. Reading a name back is therefore unambiguous.
+### 4. Reversibility
 
-Some strings parse but are not what the encoder would produce. *Ada* is the same melody as *Idi* with every length doubled, and a name ending in a consonant has a trailing silence. These are **aliases**: they decode to a melody, and the app shows the melody's real name.
+- **Decoding** is a backtracking parser that finds *every* way to read a word. The sounds are chosen so that there is always exactly one. The test suite checks this on thousands of randomly built words, including stacks of affixes, prefixes and extensions.
+- **Encoding** is deterministic. It segments the melody greedily, and at each point picks the spelling that saves the most letters compared with spelling the notes out (with a small preference for words that end where musical phrases end). It then verifies that the result expands back to exactly the input.
+- **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilifilidilidra* spells out what *Ifididrazzle* says with an affix, and *Ada* is *Idi* with doubled lengths.
 
-### Why made-up words rather than real English phrases?
+Spaces separate words and matter. Case, accents and punctuation don't: hyphens work as spaces.
 
-A dictionary-phrase encoding (melody → big integer → sequence of real words) is possible, but it breaks the useful properties above:
+A note on limits: no reversible code can make *every* melody's name short (there are more long melodies than short names). Morphology makes **structured** melodies (repetition, sequences, doubled notes, inversions, returns) short. Random note sequences still need roughly one syllable per note.
 
-- names stop being readable: you can't see that `f` means "up a fifth";
-- a one-note change rewrites the whole phrase;
-- the name depends on a frozen word list.
+### Ideas for later
 
-English-like morphology keeps names pronounceable, makes them grow note by note, and lets you learn to read them. A phrase mode could be added later as a second view of the same canonical melody.
+- **Variation morphology**: "the phrase before, but with a new ending" (Happy Birthday, Ode to Joy).
+- **Diatonic sequences**: copies that move within a scale rather than by exact semitones.
+- **Rhythm templates**: a suffix for a whole word's rhythm instead of one vowel per note.
+- **A real-word phrase view** of the same canonical melody.
 
 ## Input methods
 
@@ -68,7 +81,7 @@ English-like morphology keeps names pronounceable, makes them grow note by note,
 ```sh
 npm install
 npm run dev      # local dev server
-npm test         # codec round-trip tests, alphabet ambiguity checks, audio/MIDI tests
+npm test         # round trips, uniqueness, grammar fuzzing (one reading per word), audio/MIDI tests
 npm run build    # static site in dist/
 ```
 
@@ -78,10 +91,11 @@ The codec in `src/codec/` is pure TypeScript with no dependencies and can be use
 import { encode, decode, realize } from './src/codec';
 import { parseNotation } from './src/notation';
 
-encode(parseNotation('C4 E4 G4:2')).name; // "Ipiga"
-realize(decode('Ipiga').canonical, 60);   // [{pitch: 60, dur: 1}, {pitch: 64, dur: 1}, {pitch: 67, dur: 2}]
+encode(parseNotation('C4 C4 G4 G4 A4 A4 G4:2')).name; // "Ifididrazzle"
+decode('Ifididrazzle').words[0].morphemes;            // stems + "zzle", each with a gloss and its notes
+realize(decode('Ifididrazzle').canonical, 60);        // back to MIDI pitches + durations
 ```
 
 Pushes to `main` run the tests and deploy to GitHub Pages through GitHub Actions (`.github/workflows/deploy.yml`).
 
-**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 1`).
+**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 2`: morphology; version 1 was one syllable per note).

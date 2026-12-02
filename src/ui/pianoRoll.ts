@@ -17,7 +17,7 @@ export class PianoRoll {
   private head: SVGLineElement | null = null;
   private pxPerBeat = 44;
   private gutter = 34;
-  private active: number | null = null;
+  private active: number[] = [];
 
   constructor(
     private host: HTMLElement,
@@ -93,10 +93,10 @@ export class PianoRoll {
 
   }
 
-  highlight(note: number | null) {
-    if (this.active !== null) this.rects[this.active]?.classList.remove('active');
-    this.active = note;
-    if (note !== null) this.rects[note]?.classList.add('active');
+  highlight(notes: number[]) {
+    for (const i of this.active) this.rects[i]?.classList.remove('active');
+    this.active = notes;
+    for (const i of notes) this.rects[i]?.classList.add('active');
   }
 
   /** Move the playhead; returns the index of the note under it. */

@@ -41,6 +41,9 @@
 
 * {
   box-sizing: border-box;
+  /* Every letter of a name matters: never merge f+i or f+l into one glyph. */
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'clig' 0, 'dlig' 0;
 }
 
 html,
@@ -203,8 +206,20 @@ main {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.syl.mod {
-  opacity: 0.75;
+.syl.k-zzle,
+.syl.k-copy,
+.syl.k-ana,
+.syl.k-trans,
+.syl.k-prefix {
+  background: color-mix(in srgb, var(--hl) 16%, var(--surface-2));
+}
+.syl.k-zzle .t,
+.syl.k-copy .t,
+.syl.k-ana .t,
+.syl.k-trans .t,
+.syl.k-prefix .t {
+  color: var(--hl);
+  font-style: italic;
 }
 .syl.active,
 .syl:hover {
@@ -568,6 +583,9 @@ textarea {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
   margin-top: 24px;
+}
+.alphabet .tbl.wide {
+  grid-column: 1 / -1;
 }
 .alphabet .tbl {
   background: var(--surface);

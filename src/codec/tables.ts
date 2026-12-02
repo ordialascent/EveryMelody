@@ -17,7 +17,7 @@
  * so treat them as frozen once names are in the wild (see VERSION).
  */
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 /** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
 export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
@@ -46,7 +46,7 @@ export const CODAS = ['', 'n', 'm', 'l', 'x', 'nd', 'ng', 'mp', 'nt'] as const;
  */
 export const MOD_OCTAVE = 'v'; // adds octaves to the leap of the main onset
 export const MOD_DURATION = 'w'; // adds multiples of VOWELS.length to the duration
-export const MOD_REST = 'y'; // adds multiples of CODAS.length to the rest
+export const MOD_REST = 'j'; // adds multiples of CODAS.length to the rest
 
 export const MOD_ONSETS = [MOD_OCTAVE, MOD_DURATION, MOD_REST] as const;
 
@@ -101,3 +101,21 @@ export function describeStep(step: number): string {
   const octs = oct === 1 ? 'an octave' : `${oct} octaves`;
   return rem === 0 ? `${dir} ${octs}` : `${dir} ${octs} + ${names[rem]}`;
 }
+
+/*
+ * Morphology (version 2). Words are built from a stem or a back-reference,
+ * plus affixes that describe musical structure:
+ *
+ *   ZZLE      "-zzle"   frequentative: every note but the last is sung twice  (twinkle -> tw-i-i-nkle)
+ *   COPY_NUC  "-Cy"     the last block again, moved by the step spelled by C ("-ly" = same pitch, "-dy" = up a tone)
+ *   ANA_HEAD  "h"+V     anaphor: the word V words back (hi = previous word, ha = 2 back, he = 3 back...)
+ *   TRANS_NUC "-Ce"     on an anaphor: transposed by the step spelled by C
+ *   PRE_INV   "un-"     on an anaphor: upside down (every step reversed)
+ *   PRE_RETRO "re-"     on an anaphor: backwards
+ */
+export const ZZLE = 'zzle';
+export const COPY_NUC = 'y';
+export const TRANS_NUC = 'e';
+export const ANA_HEAD = 'h';
+export const PRE_INV = 'un';
+export const PRE_RETRO = 're';
