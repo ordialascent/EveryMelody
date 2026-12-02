@@ -27,6 +27,10 @@ import {
   PRE_RETRO,
   FW_AND,
   FW_ON,
+  PhraseError,
+  fromEnglish,
+  looksLikeEnglish,
+  toEnglish,
 } from './codec';
 import { commonDuration, formatNotation, midiToName, parseNotation } from './notation';
 import { EXAMPLES } from './examples';
@@ -46,6 +50,83 @@ function fitName() {
   nameInput.style.height = `${nameInput.scrollHeight}px`;
 }
 const statusEl = $('#status');
+const altEl = $('#alt');
+
+// ---------------------------------------------------------------------------
+// View: the name itself, or the same name spelled as an English phrase
+
+type View = 'name' | 'phrase';
+const VIEW_KEY = 'everymelody.view';
+let view: View = 'name';
+try {
+  if (localStorage.getItem(VIEW_KEY) === 'phrase') view = 'phrase';
+} catch {
+  /* storage unavailable: start with names */
+}
+
+/** How a (canonical) name is shown in the current view. */
+function display(name: string): string {
+  return view === 'phrase' ? toEnglish(name) : name;
+}
+
+/** Read the box: a phrase or a name, whichever it is. */
+function readInput(text: string) {
+  const phraseFirst = view === 'phrase' ? !nameLike(text) : looksLikeEnglish(text);
+  if (!phraseFirst) return { decoded: decode(text), phrase: false };
+  try {
+    return { decoded: decode(fromEnglish(text)), phrase: true };
+  } catch (e) {
+    // Not a phrase after all? Maybe it's a name.
+    if (e instanceof PhraseError && !looksLikeEnglish(text)) return { decoded: decode(text), phrase: false };
+    throw e;
+  }
+}
+const nameLike = (text: string) => {
+  if (looksLikeEnglish(text)) return false;
+  try {
+    decode(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function setView(v: View) {
+  view = v;
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    /* ignore */
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
+  nameInput.classList.toggle('phrase', v === 'phrase');
+  nameInput.setAttribute('autocapitalize', v === 'phrase' ? 'sentences' : 'words');
+  nameInput.placeholder = v === 'phrase' ? 'Type a phrase…' : 'Type a name…';
+  if (encoded && !nameInput.classList.contains('invalid')) {
+    nameInput.value = display(encoded.name);
+    setStatus(noteCount());
+  }
+  fitName();
+  renderAlt();
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) b.addEventListener('click', () => setView(b.dataset.view as View));
+
+/** Under a phrase, the name it spells (and the other way round is the toggle). */
+function renderAlt() {
+  altEl.textContent = '';
+  if (view !== 'phrase' || !encoded) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = encoded.name;
+  b.title = 'Show the name';
+  b.addEventListener('click', () => setView('name'));
+  altEl.append('Name: ', b);
+}
+
+const noteCount = () => {
+  const n = encoded?.canonical.length ?? 0;
+  return n ? `${n} note${n === 1 ? '' : 's'}.` : '';
+};
 const breakdownEl = $('#breakdown');
 const notationEl = $<HTMLTextAreaElement>('#notation');
 const notationErr = $('#notation-err');
@@ -83,7 +164,7 @@ function setMelody(m: Melody, from: Source) {
   const hasNotes = firstPitch(melody) !== null;
   encoded = hasNotes ? encode(melody) : null;
   if (from !== 'name' && from !== 'hash') {
-    nameInput.value = encoded?.name ?? '';
+    nameInput.value = encoded ? display(encoded.name) : '';
     fitName();
     nameInput.classList.remove('invalid');
     setStatus(hasNotes ? '' : 'Play some notes, type a name, or pick an example.');
@@ -93,6 +174,7 @@ function setMelody(m: Melody, from: Source) {
     notationErr.textContent = '';
   }
   renderBreakdown();
+  renderAlt();
   keyOut.textContent = hasNotes ? midiToName(firstPitch(melody)!) : '–';
   updateHash();
 }
@@ -103,9 +185,9 @@ function setStatus(text: string, isError = false, alias?: string) {
   if (alias) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = alias;
+    b.textContent = display(alias);
     b.addEventListener('click', () => {
-      nameInput.value = alias;
+      nameInput.value = display(alias);
       onNameInput();
     });
     statusEl.append(b, '.');
@@ -120,18 +202,18 @@ function onNameInput() {
   const text = nameInput.value;
   if (!text.trim()) {
     nameInput.classList.remove('invalid');
-    setStatus('Type a name to hear its melody.');
+    setStatus(view === 'phrase' ? 'Type a phrase to hear its melody.' : 'Type a name to hear its melody.');
     return;
   }
   try {
-    const d = decode(text);
+    const { decoded: d, phrase } = readInput(text);
     nameInput.classList.remove('invalid');
     setMelody(melodyFromCanonical(d.canonical, firstPitch(melody) ?? 60), 'name');
-    if (d.isCanonical) setStatus(`${d.canonical.length} note${d.canonical.length === 1 ? '' : 's'}.`);
-    else setStatus('That spelling is an alias. This melody’s name is ', false, d.canonicalName);
+    if (d.isCanonical) setStatus(noteCount());
+    else setStatus(`${phrase ? 'That phrase spells an alias' : 'That spelling is an alias'}. This melody’s ${view} is `, false, d.canonicalName);
   } catch (e) {
     nameInput.classList.add('invalid');
-    if (e instanceof NameError) setStatus(e.message, true);
+    if (e instanceof NameError || e instanceof PhraseError) setStatus(e.message, true);
     else setStatus(String((e as Error).message ?? e), true);
   }
 }
@@ -309,7 +391,13 @@ function loadHash(): boolean {
   lastHash = location.hash;
   nameInput.value = raw;
   onNameInput();
-  return !nameInput.classList.contains('invalid');
+  const ok = !nameInput.classList.contains('invalid');
+  // Links always carry the name; show it in the chosen view.
+  if (ok && view === 'phrase' && encoded) {
+    nameInput.value = display(encoded.name);
+    fitName();
+  }
+  return ok;
 }
 window.addEventListener('hashchange', () => {
   if (location.hash !== lastHash) loadHash();
@@ -643,4 +731,5 @@ window.addEventListener('resize', () => {
   roll.set(melody);
   fitName();
 });
+setView(view);
 if (!loadHash()) setMelody(parseNotation(EXAMPLES[0].notation), 'editor');
