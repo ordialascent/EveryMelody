@@ -12,6 +12,7 @@ Names are **not** one syllable per note. They are built with **morphology** (aff
 | Frère Jacques (whole round) | 32 | Adadapraly Pabadoly Lididridribrapraly Latratoly |
 | Frère Jacques (first line) | 14 | Ididiprily Pibidaly |
 | Mary Had a Little Lamb | 13 | Idridridi Dililadry Digila |
+| Ode to Joy (two lines) | 30 | Alabada and Ladragry and Draladadaledrilo Hi on Dredrilo |
 | Happy Birthday | 12 | Elidodrotobroo Hi on Fodroo |
 
 ## How it works
@@ -65,6 +66,12 @@ Clause      := Content ("on" Content)?     variation
 
 "Phrases back" (`hi`, `ha`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Ha* is two constituents back, which is the whole *Ifididrazzle and Dribridridrazzle* group.
 
+Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `and` so it can be pointed at as one phrase. Ode to Joy's first line is three words, and its second line is that line with a new ending:
+
+> *Alabada **and** Ladragry **and** Draladadaledrilo **Hi on** Dredrilo*
+
+A group is only formed if no other word still needs to point at one of its members on its own.
+
 Function words are lower-case and vowel-initial. Only the first word of a name can start with a vowel (other than the `un-` prefix), so function words and content words can never be confused. A stem never runs across a phrase ending (a silence or long note), because joining phrases is syntax's job, not a word's.
 
 ### 5. Reversibility
@@ -80,6 +87,7 @@ A note on limits: no reversible code can make *every* melody's name short (there
 ### Ideas for later
 
 - **More syntax**: variations that change the *start* of a phrase, endings of a different length, nested groups.
+- **Smarter phrasing inside new material**: a line with no repeats can still be split into several short words where a musician would hear one phrase.
 - **Diatonic sequences**: copies that move within a scale rather than by exact semitones.
 - **Rhythm templates**: a suffix for a whole word's rhythm instead of one vowel per note.
 - **A real-word phrase view** of the same canonical melody.

@@ -277,6 +277,22 @@ describe('morphology', () => {
     expect(name('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')).toBe('Elidodrotobroo Hi on Fodroo');
   });
 
+  it('syntax: "on" can vary a whole run of earlier words, grouping them with "and"', () => {
+    const ode =
+      'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:3/2 D4:1/2 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:3/2 C4:1/2 C4:2';
+    expect(name(ode)).toBe('Alabada and Ladragry and Draladadaledrilo Hi on Dredrilo');
+  });
+
+  it('encodes long melodies quickly', () => {
+    const r = rng(21);
+    const c = structuredCanonical(r);
+    while (c.length < 400) c.push(...structuredCanonical(r).map((n, i) => (i === 0 ? { ...n, step: 1 } : n)));
+    const t = performance.now();
+    const enc = encodeCanonical(c);
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(decode(enc.name).isCanonical).toBe(true);
+  });
+
   it('syntax: "and" groups phrases so one word can bring them all back', () => {
     const twinkle =
       'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2';

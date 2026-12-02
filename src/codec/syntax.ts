@@ -142,6 +142,8 @@ export function sentenceText(tokens: WordAnalysis[]): string {
 
 const MAX_BLOCK = 24;
 const MAX_LITERAL = 8;
+/** Longest run of phrases one group may join. */
+const MAX_GROUP = 12;
 /** Words that end where phrases end read better; worth a few letters. */
 const PHRASE_BONUS = 3;
 
@@ -227,8 +229,8 @@ interface EUnit {
 }
 
 type Emit =
-  | { kind: 'clause'; word: WordPlan; tail?: WordPlan; target?: EUnit; tailTarget?: EUnit }
-  | { kind: 'group'; from: number; to: number; word: AnaPlan };
+  | { kind: 'clause'; word: WordPlan; tail?: WordPlan; target?: EUnit }
+  | { kind: 'group'; from: number; to: number; word: AnaPlan; tail?: StemPlan };
 
 interface Candidate {
   emit: Emit;
@@ -239,6 +241,8 @@ interface Candidate {
 class Encoder {
   top: EUnit[] = [];
   targets = new Map<AnaPlan, EUnit>();
+  /** The top-level unit each anaphor lives in. */
+  owners = new Map<AnaPlan, EUnit>();
   mode: number;
 
   constructor(private notes: Note[]) {
@@ -335,49 +339,79 @@ class Encoder {
           }
         }
     });
-    // A whole run of earlier phrases again: group them with "and", then point back once.
+    // A whole run of earlier phrases again (or with a new ending): group them
+    // with "and", then point back once. Groups inside the run are flattened.
+    const groupable = this.groupability();
     for (let a = 0; a < this.top.length - 1; a++) {
-      if (this.top[a].clauses.length > 1) continue;
-      let span: Note[] = this.unitNotes(this.top[a]);
-      for (let b = a + 1; b < this.top.length; b++) {
-        if (this.top[b].clauses.length > 1) break;
-        span = [...span, ...this.unitNotes(this.top[b])];
+      let span: Note[] = refs[a];
+      for (let b = a + 1; b < this.top.length && b - a < MAX_GROUP; b++) {
+        if (span.length >= notes.length - i) break;
+        span = [...span, ...refs[b]];
+        if (!groupable(a, b)) continue;
         const L = span.length;
-        if (i + L > notes.length || !sameShape(span, notes.slice(i, i + L))) continue;
-        const word: AnaPlan = { kind: 'ana', dist: 0, inv: false, retro: false, t: notes[i].pitch - span[0].pitch, endRest: notes[i + L - 1].rest, copies: [] };
-        const cost = this.groupCost(a, b, word, i, L);
-        if (cost !== null) out.push({ emit: { kind: 'group', from: a, to: b, word }, len: L, cost });
+        const t = notes[i].pitch - span[0].pitch;
+        if (i + L <= notes.length && sameShape(span, notes.slice(i, i + L))) {
+          const word: AnaPlan = { kind: 'ana', dist: 0, inv: false, retro: false, t, endRest: notes[i + L - 1].rest, copies: [] };
+          out.push({ emit: { kind: 'group', from: a, to: b, word }, len: L, cost: this.groupCost(a, b, word, i, refs) });
+        }
+        // With a new ending: only worth it if the shared part covers more than the first phrase.
+        const P = Math.min(sharedPrefix(span, notes, i), L - 1);
+        const k = L - P;
+        if (P > refs[a].length && i + P + k <= notes.length) {
+          for (const zz of [false, true]) {
+            if (zz && !canZzle(notes.slice(i + P, i + P + k))) continue;
+            const word: AnaPlan = { kind: 'ana', dist: 0, inv: false, retro: false, t, endRest: 0, copies: [] };
+            const tail = stemPlanFor(notes, i + P, k, zz);
+            out.push({ emit: { kind: 'group', from: a, to: b, word, tail }, len: P + k, cost: this.groupCost(a, b, word, i, refs, tail, P) });
+          }
+        }
       }
     }
     return out;
   }
 
-  /** Extra letters a group would cost, or null if grouping would orphan an earlier reference. */
-  groupCost(a: number, b: number, word: AnaPlan, i: number, L: number): number | null {
-    const before = this.spelledLength(this.top, this.targets);
-    const sim = this.simulateGroup(a, b, word, i, L);
-    try {
-      return this.spelledLength(sim.top, sim.targets) - before;
-    } catch {
-      return null;
+/**
+   * Which runs of units can become one group without orphaning a reference:
+   * nothing may point at a group inside the run (it would be flattened away),
+   * and nothing after the run may point at a single unit inside it.
+   */
+  groupability(): (a: number, b: number) => boolean {
+    const index = new Map(this.top.map((u, k) => [u, k]));
+    const lastRef = new Map<EUnit, number>();
+    for (const [plan, target] of this.targets) {
+      const from = index.get(this.owners.get(plan)!) ?? Infinity;
+      lastRef.set(target, Math.max(lastRef.get(target) ?? -1, from));
     }
+    return (a, b) => {
+      for (let k = a; k <= b; k++) {
+        const u = this.top[k];
+        const last = lastRef.get(u);
+        if (last === undefined) continue;
+        if (u.clauses.length > 1 || last > b) return false;
+      }
+      return true;
+    };
   }
 
-  simulateGroup(a: number, b: number, word: AnaPlan, i: number, L: number) {
+  /** Letters a group candidate adds: the "and"s that join the run, plus the new clause. */
+  groupCost(a: number, b: number, word: AnaPlan, i: number, refs: Note[][], tail?: StemPlan, P = 0): number {
+    const group = refs.slice(a, b + 1).flat();
+    const after = [...refs.slice(0, a), group, ...refs.slice(b + 1)];
+    const w = { ...word, dist: after.length - a };
+    let cost = (b - a) * (FW_AND.length + 1) + spellWord(w, after, this.notes[i - 1]).text.length + 1;
+    if (tail) cost += FW_ON.length + 1 + spellWord(tail, after, this.notes[i + P - 1]).text.length + 1;
+    return cost;
+  }
+
+  simulateGroup(a: number, b: number, word: AnaPlan, i: number, L: number, tail?: StemPlan) {
     const group: EUnit = { clauses: this.top.slice(a, b + 1).flatMap((u) => u.clauses) };
     const top = [...this.top.slice(0, a), group, ...this.top.slice(b + 1)];
     const targets = new Map(this.targets);
     const unit: EUnit = { clauses: [] };
-    unit.clauses.push({ word, notes: this.notes.slice(i, i + L), origin: unit });
+    unit.clauses.push({ word, tail, notes: this.notes.slice(i, i + L), origin: unit });
     targets.set(word, group);
     top.push(unit);
-    return { top, targets };
-  }
-
-  spelledLength(top: EUnit[], targets: Map<AnaPlan, EUnit>): number {
-    const s = this.resolve(top, targets);
-    const { tokens } = spellSentence(s);
-    return tokens.reduce((acc, t) => acc + t.text.length + 1, 0);
+    return { top, targets, unit };
   }
 
   best(i: number): (Candidate & { saving: number }) | null {
@@ -394,14 +428,18 @@ class Encoder {
   emit(e: Emit, i: number, len: number) {
     const notes = this.notes.slice(i, i + len);
     if (e.kind === 'group') {
-      const sim = this.simulateGroup(e.from, e.to, e.word, i, len);
+      const sim = this.simulateGroup(e.from, e.to, e.word, i, len, e.tail);
       this.top = sim.top;
       this.targets = sim.targets;
+      this.owners.set(e.word, sim.unit);
       return;
     }
     const unit: EUnit = { clauses: [] };
     unit.clauses.push({ word: e.word, tail: e.tail, notes, origin: unit });
-    if (e.target && e.word.kind === 'ana') this.targets.set(e.word, e.target);
+    if (e.target && e.word.kind === 'ana') {
+      this.targets.set(e.word, e.target);
+      this.owners.set(e.word, unit);
+    }
     this.top.push(unit);
   }
 

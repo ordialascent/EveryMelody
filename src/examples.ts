@@ -15,8 +15,9 @@ export const EXAMPLES: { title: string; notation: string }[] = [
       'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2 G4:1/2 A4:1/2 G4:1/2 F4:1/2 E4 C4 G4:1/2 A4:1/2 G4:1/2 F4:1/2 E4 C4 C4 G3 C4:2 C4 G3 C4:2',
   },
   {
-    title: 'Ode to Joy',
-    notation: 'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:3/2 D4:1/2 D4:2',
+    title: 'Ode to Joy (two lines)',
+    notation:
+      'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:3/2 D4:1/2 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:3/2 C4:1/2 C4:2',
   },
   {
     title: 'Happy Birthday',
