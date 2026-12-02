@@ -29,7 +29,6 @@ import {
   FW_ON,
   PhraseError,
   fromEnglish,
-  looksLikeEnglish,
   toEnglish,
 } from './codec';
 import { commonDuration, formatNotation, midiToName, parseNotation } from './notation';
@@ -44,84 +43,18 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 
 const nameInput = $<HTMLTextAreaElement>('#name');
 
-/** Grow the name box to fit long names (they wrap instead of scrolling). */
+const phraseInput = $<HTMLTextAreaElement>('#phrase');
+
+/** Grow the boxes to fit long names and phrases (they wrap instead of scrolling). */
+function fit(el: HTMLTextAreaElement) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
+}
 function fitName() {
-  nameInput.style.height = 'auto';
-  nameInput.style.height = `${nameInput.scrollHeight}px`;
+  fit(nameInput);
+  fit(phraseInput);
 }
 const statusEl = $('#status');
-const altEl = $('#alt');
-
-// ---------------------------------------------------------------------------
-// View: the name itself, or the same name spelled as an English phrase
-
-type View = 'name' | 'phrase';
-const VIEW_KEY = 'everymelody.view';
-let view: View = 'name';
-try {
-  if (localStorage.getItem(VIEW_KEY) === 'phrase') view = 'phrase';
-} catch {
-  /* storage unavailable: start with names */
-}
-
-/** How a (canonical) name is shown in the current view. */
-function display(name: string): string {
-  return view === 'phrase' ? toEnglish(name) : name;
-}
-
-/** Read the box: a phrase or a name, whichever it is. */
-function readInput(text: string) {
-  const phraseFirst = view === 'phrase' ? !nameLike(text) : looksLikeEnglish(text);
-  if (!phraseFirst) return { decoded: decode(text), phrase: false };
-  try {
-    return { decoded: decode(fromEnglish(text)), phrase: true };
-  } catch (e) {
-    // Not a phrase after all? Maybe it's a name.
-    if (e instanceof PhraseError && !looksLikeEnglish(text)) return { decoded: decode(text), phrase: false };
-    throw e;
-  }
-}
-const nameLike = (text: string) => {
-  if (looksLikeEnglish(text)) return false;
-  try {
-    decode(text);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-function setView(v: View) {
-  view = v;
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {
-    /* ignore */
-  }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
-  nameInput.classList.toggle('phrase', v === 'phrase');
-  nameInput.setAttribute('autocapitalize', v === 'phrase' ? 'sentences' : 'words');
-  nameInput.placeholder = v === 'phrase' ? 'Type a phrase…' : 'Type a name…';
-  if (encoded && !nameInput.classList.contains('invalid')) {
-    nameInput.value = display(encoded.name);
-    setStatus(noteCount());
-  }
-  fitName();
-  renderAlt();
-}
-for (const b of document.querySelectorAll<HTMLButtonElement>('#view button')) b.addEventListener('click', () => setView(b.dataset.view as View));
-
-/** Under a phrase, the name it spells (and the other way round is the toggle). */
-function renderAlt() {
-  altEl.textContent = '';
-  if (view !== 'phrase' || !encoded) return;
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = encoded.name;
-  b.title = 'Show the name';
-  b.addEventListener('click', () => setView('name'));
-  altEl.append('Name: ', b);
-}
 
 const noteCount = () => {
   const n = encoded?.canonical.length ?? 0;
@@ -155,7 +88,7 @@ function melodyFromCanonical(c: Canonical, start: number): Melody {
   return m.map((e) => ({ pitch: e.pitch, dur: e.dur / beat }));
 }
 
-type Source = 'name' | 'editor' | 'notation' | 'hash';
+type Source = 'name' | 'phrase' | 'editor' | 'notation' | 'hash';
 
 function setMelody(m: Melody, from: Source) {
   melody = m;
@@ -164,17 +97,20 @@ function setMelody(m: Melody, from: Source) {
   const hasNotes = firstPitch(melody) !== null;
   encoded = hasNotes ? encode(melody) : null;
   if (from !== 'name' && from !== 'hash') {
-    nameInput.value = encoded ? display(encoded.name) : '';
-    fitName();
+    nameInput.value = encoded?.name ?? '';
     nameInput.classList.remove('invalid');
-    setStatus(hasNotes ? '' : 'Play some notes, type a name, or pick an example.');
   }
+  if (from !== 'phrase') {
+    phraseInput.value = encoded ? toEnglish(encoded.name) : '';
+    phraseInput.classList.remove('invalid');
+  }
+  fitName();
+  if (from !== 'name' && from !== 'phrase' && from !== 'hash') setStatus(hasNotes ? '' : 'Play some notes, type a name, or pick an example.');
   if (from !== 'notation') {
     notationEl.value = formatNotation(melody);
     notationErr.textContent = '';
   }
   renderBreakdown();
-  renderAlt();
   keyOut.textContent = hasNotes ? midiToName(firstPitch(melody)!) : '–';
   updateHash();
 }
@@ -185,9 +121,9 @@ function setStatus(text: string, isError = false, alias?: string) {
   if (alias) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = display(alias);
+    b.textContent = alias;
     b.addEventListener('click', () => {
-      nameInput.value = display(alias);
+      nameInput.value = alias;
       onNameInput();
     });
     statusEl.append(b, '.');
@@ -198,27 +134,36 @@ function setStatus(text: string, isError = false, alias?: string) {
 // Name -> melody
 
 function onNameInput() {
+  readBox(nameInput, 'name');
+}
+function onPhraseInput() {
+  readBox(phraseInput, 'phrase');
+}
+
+/** Typing in either box: decode it, and the other box follows. */
+function readBox(box: HTMLTextAreaElement, kind: 'name' | 'phrase') {
   fitName();
-  const text = nameInput.value;
+  const text = box.value;
   if (!text.trim()) {
-    nameInput.classList.remove('invalid');
-    setStatus(view === 'phrase' ? 'Type a phrase to hear its melody.' : 'Type a name to hear its melody.');
+    box.classList.remove('invalid');
+    setStatus(`Type a ${kind} to hear its melody.`);
     return;
   }
   try {
-    const { decoded: d, phrase } = readInput(text);
-    nameInput.classList.remove('invalid');
-    setMelody(melodyFromCanonical(d.canonical, firstPitch(melody) ?? 60), 'name');
+    const d = decode(kind === 'phrase' ? fromEnglish(text) : text);
+    box.classList.remove('invalid');
+    setMelody(melodyFromCanonical(d.canonical, firstPitch(melody) ?? 60), kind);
     if (d.isCanonical) setStatus(noteCount());
-    else setStatus(`${phrase ? 'That phrase spells an alias' : 'That spelling is an alias'}. This melody’s ${view} is `, false, d.canonicalName);
+    else setStatus(`That ${kind === 'phrase' ? 'phrase spells' : 'spelling is'} an alias. This melody’s name is `, false, d.canonicalName);
   } catch (e) {
-    nameInput.classList.add('invalid');
+    box.classList.add('invalid');
     if (e instanceof NameError || e instanceof PhraseError) setStatus(e.message, true);
     else setStatus(String((e as Error).message ?? e), true);
   }
 }
+phraseInput.addEventListener('input', onPhraseInput);
 nameInput.addEventListener('input', onNameInput);
-nameInput.addEventListener('keydown', (e) => {
+for (const box of [nameInput, phraseInput]) box.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
     togglePlay();
@@ -391,13 +336,7 @@ function loadHash(): boolean {
   lastHash = location.hash;
   nameInput.value = raw;
   onNameInput();
-  const ok = !nameInput.classList.contains('invalid');
-  // Links always carry the name; show it in the chosen view.
-  if (ok && view === 'phrase' && encoded) {
-    nameInput.value = display(encoded.name);
-    fitName();
-  }
-  return ok;
+  return !nameInput.classList.contains('invalid');
 }
 window.addEventListener('hashchange', () => {
   if (location.hash !== lastHash) loadHash();
@@ -731,5 +670,6 @@ window.addEventListener('resize', () => {
   roll.set(melody);
   fitName();
 });
-setView(view);
+// The serif loads after first paint and is wider: size the boxes again then.
+void document.fonts?.ready.then(fitName);
 if (!loadHash()) setMelody(parseNotation(EXAMPLES[0].notation), 'editor');

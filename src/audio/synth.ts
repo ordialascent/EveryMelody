@@ -3,9 +3,61 @@ import { midiToFreq } from '../notation';
 
 let ctx: AudioContext | null = null;
 
+/** A tenth of a second of silence (8 kHz, 8-bit WAV). */
+function silentWav(): string {
+  const n = 800;
+  const bytes = new Uint8Array(44 + n);
+  const dv = new DataView(bytes.buffer);
+  const str = (o: number, t: string) => [...t].forEach((c, i) => (bytes[o + i] = c.charCodeAt(0)));
+  str(0, 'RIFF');
+  dv.setUint32(4, 36 + n, true);
+  str(8, 'WAVEfmt ');
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); // PCM
+  dv.setUint16(22, 1, true); // mono
+  dv.setUint32(24, 8000, true);
+  dv.setUint32(28, 8000, true);
+  dv.setUint16(32, 1, true);
+  dv.setUint16(34, 8, true);
+  str(36, 'data');
+  dv.setUint32(40, n, true);
+  bytes.fill(128, 44); // 8-bit silence is the midpoint
+  return 'data:audio/wav;base64,' + btoa(String.fromCharCode(...bytes));
+}
+
+/**
+ * On iPhone, Web Audio counts as "ambient" sound and the ring/silent switch
+ * mutes it. Ask for media playback instead: the Audio Session API where Safari
+ * has it, and otherwise the old trick of playing a silent <audio> element
+ * (which switches the page's audio session to playback).
+ */
+let unlocked = false;
+function unlockPlayback() {
+  if (unlocked) return;
+  unlocked = true;
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    try {
+      session.type = 'playback';
+      return;
+    } catch {
+      /* fall through */
+    }
+  }
+  try {
+    const el = new Audio(silentWav());
+    el.setAttribute('playsinline', '');
+    void el.play().catch(() => {});
+  } catch {
+    /* no <audio>: nothing more to do */
+  }
+}
+
 export function audioContext(): AudioContext {
+  unlockPlayback();
   if (!ctx) ctx = new AudioContext();
-  if (ctx.state === 'suspended') void ctx.resume();
+  // 'suspended' before a tap, 'interrupted' on iOS after a call or another app took the audio.
+  if (ctx.state !== 'running') void ctx.resume();
   return ctx;
 }
 
@@ -48,6 +100,7 @@ export class Player {
   private nodes: OscillatorNode[] = [];
   private master: GainNode | null = null;
   private raf = 0;
+  private token = 0;
   playing = false;
 
   /**
@@ -57,6 +110,19 @@ export class Player {
   play(melody: Melody, bpm: number, onBeat: (beat: number) => void, onEnd: () => void) {
     this.stop();
     const ac = audioContext();
+    if (ac.state !== 'running') {
+      // Start once the context is running, so the clock the notes are scheduled on is moving.
+      this.playing = true;
+      this.onEnd = onEnd;
+      const token = ++this.token;
+      void ac.resume().then(() => {
+        if (token === this.token && this.playing) {
+          this.playing = false;
+          this.play(melody, bpm, onBeat, onEnd);
+        }
+      });
+      return;
+    }
     const spb = 60 / bpm;
     const t0 = ac.currentTime + 0.06;
     this.master = ac.createGain();
@@ -89,6 +155,7 @@ export class Player {
   private onEnd: (() => void) | null = null;
 
   stop() {
+    this.token++;
     cancelAnimationFrame(this.raf);
     for (const n of this.nodes) {
       try {
