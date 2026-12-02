@@ -28,6 +28,7 @@ import {
   FW_AND,
   FW_ON,
   PhraseError,
+  PHRASE_VERSION,
   fromEnglish,
   toEnglish,
 } from './codec';
@@ -650,6 +651,7 @@ alphabet.append(
   ),
 );
 $('#version').textContent = String(VERSION);
+$('#phrase-version').textContent = String(PHRASE_VERSION);
 
 // ---------------------------------------------------------------------------
 // Boot
