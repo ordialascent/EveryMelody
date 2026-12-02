@@ -17,7 +17,7 @@
  * so treat them as frozen once names are in the wild (see VERSION).
  */
 
-export const VERSION = 4;
+export const VERSION = 5;
 
 /** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
 export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
@@ -33,14 +33,27 @@ export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
  */
 export const ODD_VOWEL = [3, 2, 0, 4, 1, 6, 5, 7] as const;
 
-/** Vowel index for a duration digit at a syllable position. */
-export function vowelFor(digit: number, odd: boolean): number {
-  return odd ? ODD_VOWEL[digit] : digit;
+/**
+ * Dissimilation. A stem vowel never repeats the vowel of the syllable before
+ * it (a rule of the OCP family, which keeps identical neighbours apart in many
+ * languages): where the vowel above would be the same as the previous one, the
+ * note takes PARTNER instead, and a note whose vowel would be PARTNER takes
+ * the previous vowel. That swaps two vowels, so each context is still a
+ * one-to-one table between lengths and vowels.
+ */
+export const PARTNER = 5; // "ai"
+
+/** Vowel index for a duration digit at a syllable position, after vowel `prev` (-1: none). */
+export function vowelFor(digit: number, odd: boolean, prev = -1): number {
+  const v = odd ? ODD_VOWEL[digit] : digit;
+  if (prev < 0 || prev === PARTNER) return v;
+  return v === prev ? PARTNER : v === PARTNER ? prev : v;
 }
 
-/** Duration digit for a vowel index at a syllable position. */
-export function digitFor(vowel: number, odd: boolean): number {
-  return odd ? (ODD_VOWEL as readonly number[]).indexOf(vowel) : vowel;
+/** Duration digit for a vowel index at a syllable position, after vowel `prev` (-1: none). */
+export function digitFor(vowel: number, odd: boolean, prev = -1): number {
+  const v = prev < 0 || prev === PARTNER ? vowel : vowel === PARTNER ? prev : vowel === prev ? PARTNER : vowel;
+  return odd ? (ODD_VOWEL as readonly number[]).indexOf(v) : v;
 }
 
 /**
@@ -50,6 +63,24 @@ export function digitFor(vowel: number, odd: boolean): number {
  */
 export const UP_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f', 'th', 'sh', 'st', 'sp', 'sc'] as const;
 export const DOWN_ONSETS = UP_ONSETS.map((o) => o + 'r');
+
+/**
+ * CV template: a syllable may be a bare consonant with no vowel, meaning "the
+ * same length as the note before" (Iddoba = I-d-do-ba: the d is as long as the
+ * I). Like the CC slot of an Arabic template (k-u-tt-i-b), the vowelless slot
+ * is part of the word's rhythm pattern. To keep names pronounceable and
+ * readable in one way only, it is allowed only:
+ *   - for these one-letter onsets (up 1-7 semitones): they close the syllable
+ *     before as a plain consonant (ab-do-men, ad-mit) and can't be read as a
+ *     coda or as the start of another onset;
+ *   - after a syllable with a vowel, no extension syllables and no silence;
+ *   - inside a stem, never as its first or last syllable;
+ *   - for a note with no silence after it.
+ * The encoder uses it wherever these rules allow it, left to right.
+ * Ablaut counts only syllables with vowels.
+ */
+export const BARE_ONSETS = ['b', 'd', 'g', 'p', 't', 'k', 'f'] as const;
+export const MAX_BARE_STEP = BARE_ONSETS.length;
 
 /** Onset for a repeated pitch (a step of 0). */
 export const SAME_ONSET = 'l';

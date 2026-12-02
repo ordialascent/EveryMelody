@@ -10,6 +10,8 @@ import {
   VERSION,
   VOWELS,
   vowelFor,
+  BARE_ONSETS,
+  PARTNER,
   NameError,
   decode,
   describeStep,
@@ -578,10 +580,22 @@ const morph = table(
   [0],
 );
 morph.classList.add('wide');
+const sound = table(
+  'Sound rules: keep names sayable (each still has one reading)',
+  ['Rule', 'Means', 'Example'],
+  [
+    ['bare consonant', `${BARE_ONSETS.join(' ')} with no vowel: a step up, as long as the note before`, `${named('C4 D4 E4 F4 G4 A4 B4 C5:2')} = I-d-do-b-di-d-do-ba (the major scale)`],
+    ['ablaut', 'vowels alternate between two series, so equal lengths change sound', `${named('C4 C4 C4')} (i–o, as in flip-flop)`],
+    ['dissimilation', `a vowel never repeats the one before: it becomes ${VOWELS[PARTNER]} instead (and ${VOWELS[PARTNER]} becomes it)`, `${named('C4:2 C4:2 D4:3 C4')} (dai, not de after le)`],
+  ],
+  [0],
+);
+sound.classList.add('wide');
 const alphabet = $('#alphabet');
 alphabet.append(
   syntax,
   morph,
+  sound,
   table(
     'Consonants before the vowel: the step',
     ['Step', 'Up', 'Down'],
@@ -592,7 +606,7 @@ alphabet.append(
     [1, 2],
   ),
   table(
-    'Vowel: the length (alternating, as in flip-flop)',
+    'Vowel: the length (two alternating series)',
     ['Length (units)', '1st, 3rd, 5th… syllable', '2nd, 4th, 6th… syllable'],
     VOWELS.map((v, i) => [String(i + 1), v, VOWELS[vowelFor(i, true)]]),
     [1, 2],

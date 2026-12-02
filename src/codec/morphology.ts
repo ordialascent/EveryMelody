@@ -18,6 +18,7 @@
 import {
   ANA_HEAD,
   BASE_C,
+  MAX_BARE_STEP,
   BASE_V,
   CODAS,
   COPY_NUC,
@@ -149,8 +150,9 @@ function stepParts(step: number): { onset: string; oct: string } {
   return { onset: stepToOnset(Math.sign(step) * base), oct: mods(Math.floor((m - 1) / MAX_STEP), MOD_OCTAVE) };
 }
 
-function spellDur(d: number, odd = false) {
-  return { vowel: VOWELS[vowelFor((d - 1) % BASE_V, odd)], more: mods(Math.floor((d - 1) / BASE_V), MOD_DURATION) };
+function spellDur(d: number, odd = false, prev = -1) {
+  const v = vowelFor((d - 1) % BASE_V, odd, prev);
+  return { vowel: VOWELS[v], v, more: mods(Math.floor((d - 1) / BASE_V), MOD_DURATION) };
 }
 
 export function spellRest(r: number): string {
@@ -160,6 +162,30 @@ export function spellRest(r: number): string {
 function spellIndex(n: number) {
   // 1-based index -> vowel + duration-style modifiers
   return spellDur(n);
+}
+
+/**
+ * Which stem syllables are bare consonants (CV template, see BARE_ONSETS):
+ * same length as the note before, no silence on either, the one before has a
+ * vowel and no extension syllables, and neither first nor last in the stem.
+ */
+export function bareSyllables(p: StemPlan): boolean[] {
+  const bare = p.notes.map(() => false);
+  for (let i = 1; i < p.notes.length - 1; i++) {
+    const n = p.notes[i];
+    const prev = p.notes[i - 1];
+    const prevStep = i === 1 ? p.junction : prev.step;
+    bare[i] =
+      !bare[i - 1] &&
+      n.step >= 1 &&
+      n.step <= MAX_BARE_STEP &&
+      n.dur === prev.dur &&
+      n.rest === 0 &&
+      prev.rest === 0 &&
+      prev.dur <= BASE_V &&
+      (prevStep === null || Math.abs(prevStep) <= MAX_STEP);
+  }
+  return bare;
 }
 
 // ---------------------------------------------------------------------------
@@ -243,18 +269,27 @@ export function spellWord(p: WordPlan, refs: Note[][], prev: Note | undefined, o
   const m: Morpheme[] = [];
   if (p.kind === 'stem') {
     const { perSyllable } = expandStemBase(p, 0);
+    const bare = bareSyllables(p);
+    let voiced = 0;
+    let prevVowel = -1;
     p.notes.forEach((n, i) => {
       const last = i === p.notes.length - 1;
       const step = i === 0 ? p.junction : n.step;
       const sp = step === null ? { onset: '', oct: '' } : stepParts(step);
-      const d = spellDur(n.dur, i % 2 === 1);
       const rest = last ? (p.zzle ? 0 : p.endRest) : n.rest;
       const what = step === null ? 'first note' : describeStep(step);
+      let text: string;
+      if (bare[i]) text = sp.onset;
+      else {
+        const d = spellDur(n.dur, voiced++ % 2 === 1, prevVowel);
+        prevVowel = d.v;
+        text = sp.onset + d.vowel + sp.oct + d.more + spellRest(rest);
+      }
       m.push({
-        text: sp.onset + d.vowel + sp.oct + d.more + spellRest(rest),
+        text,
         kind: 'note',
         label: `${step === null ? '♪' : arrow(step)} ${n.dur}${rest ? ` ·${rest}` : ''}`,
-        gloss: `${what}, ${units(n.dur)} long${restGloss(rest)}${p.zzle && !last ? ' (sung twice: -zzle)' : ''}`,
+        gloss: `${what}, ${bare[i] ? 'as long as the note before (no vowel)' : `${units(n.dur)} long`}${restGloss(rest)}${p.zzle && !last ? ' (sung twice: -zzle)' : ''}`,
         notes: perSyllable[i].map((k) => k + offset),
       });
     });
@@ -313,6 +348,8 @@ export function spellWord(p: WordPlan, refs: Note[][], prev: Note | undefined, o
 const STEP_ONSETS = [SAME_ONSET, ...UP_ONSETS, ...DOWN_ONSETS];
 
 type R<T> = { v: T; end: number };
+/** A parsed stem syllable. `plain`: a vowel, no extension syllables, no silence. */
+type Syl = { step: number | null; dur: number; rest: number; plain: boolean; bare: boolean; vowel: number };
 
 class Parser {
   far = 0;
@@ -371,9 +408,14 @@ class Parser {
     return out;
   }
 
+  /** A bare consonant (CV template): one of the BARE_ONSETS with no vowel. */
+  bare(i: number): R<number>[] {
+    return this.onsets(i).filter((o) => o.v >= 1 && o.v <= MAX_BARE_STEP);
+  }
+
   /** onset? vowel octave-mods duration-mods rest */
-  syllable(i: number, first: boolean, odd: boolean): R<{ step: number | null; dur: number; rest: number }>[] {
-    const out: R<{ step: number | null; dur: number; rest: number }>[] = [];
+  syllable(i: number, first: boolean, odd: boolean, prev: number): R<Syl>[] {
+    const out: R<Syl>[] = [];
     const onsets: R<number | null>[] = first ? [{ v: null, end: i }] : this.onsets(i);
     for (const o of onsets)
       for (const v of this.vowels(o.end))
@@ -382,7 +424,8 @@ class Parser {
           for (const d of this.mods(oct.end, MOD_DURATION))
             for (const r of this.rest(d.end)) {
               const step = o.v === null ? null : o.v + Math.sign(o.v) * oct.v * MAX_STEP;
-              out.push({ v: { step, dur: digitFor(v.v, odd) + 1 + d.v * BASE_V, rest: r.v }, end: r.end });
+              const plain = oct.v === 0 && d.v === 0 && r.v === 0;
+              out.push({ v: { step, dur: digitFor(v.v, odd, prev) + 1 + d.v * BASE_V, rest: r.v, plain, bare: false, vowel: v.v }, end: r.end });
             }
         }
     return out;
@@ -410,8 +453,11 @@ class Parser {
 
   stemWord(firstWord: boolean): WordPlan[] {
     const out: WordPlan[] = [];
-    const syls = (i: number, acc: { step: number | null; dur: number; rest: number }[]) => {
-      for (const s of this.syllable(i, firstWord && acc.length === 0, acc.length % 2 === 1)) {
+    const syls = (i: number, acc: Syl[], voiced: number, prevVowel: number) => {
+      const prev = acc[acc.length - 1];
+      // bare consonant: same length as a plain syllable before it; never last
+      if (prev && prev.plain) for (const b of this.bare(i)) syls(b.end, [...acc, { step: b.v, dur: prev.dur, rest: 0, plain: false, bare: true, vowel: -1 }], voiced, prevVowel);
+      for (const s of this.syllable(i, firstWord && acc.length === 0, voiced % 2 === 1, prevVowel)) {
         const notes = [...acc, s.v];
         const finish = (endRest: number, zzle: boolean, at: number) => {
           for (const c of this.copies(at)) {
@@ -424,10 +470,10 @@ class Parser {
         finish(lastRest, false, s.end);
         const z = this.lit(s.end, ZZLE);
         if (z !== null) for (const r of this.rest(z)) finish(lastRest + r.v, true, r.end);
-        syls(s.end, notes);
+        syls(s.end, notes, voiced + 1, s.v.vowel);
       }
     };
-    syls(0, []);
+    syls(0, [], 0, -1);
     return out;
   }
 
