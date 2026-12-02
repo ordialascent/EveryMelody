@@ -11,8 +11,8 @@ Names are **not** one syllable per note. They are built with **morphology** (aff
 | Twinkle, Twinkle (whole song) | 42 | Ifididrazzle and Dribridridrazzle Fidribridrazzlely Ha |
 | Frère Jacques (whole round) | 32 | Adadapraly Pabadoly Lididridribrapraly Latratoly |
 | Frère Jacques (first line) | 14 | Ididiprily Pibidaly |
-| Mary Had a Little Lamb | 13 | Idridridi Dililadry Digila |
-| Ode to Joy (two lines) | 30 | Alabada and Ladragry and Draladadaledrilo Hi on Dredrilo |
+| Mary Had a Little Lamb | 13 | Idridrididilila Drilila Digila |
+| Ode to Joy (two lines) | 30 | Alabadaladrabradra and Draladadaledrilo Hi on Dredrilo |
 | Happy Birthday | 12 | Elidodrotobroo Hi on Fodroo |
 
 ## How it works
@@ -66,9 +66,9 @@ Clause      := Content ("on" Content)?     variation
 
 "Phrases back" (`hi`, `ha`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Ha* is two constituents back, which is the whole *Ifididrazzle and Dribridridrazzle* group.
 
-Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `and` so it can be pointed at as one phrase. Ode to Joy's first line is three words, and its second line is that line with a new ending:
+Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `and` so it can be pointed at as one phrase. Ode to Joy's first line is two words, and its second line is that line with a new ending:
 
-> *Alabada **and** Ladragry **and** Draladadaledrilo **Hi on** Dredrilo*
+> *Alabadaladrabradra **and** Draladadaledrilo **Hi on** Dredrilo*
 
 A group is only formed if no other word still needs to point at one of its members on its own.
 
@@ -77,7 +77,10 @@ Function words are lower-case and vowel-initial. Only the first word of a name c
 ### 5. Reversibility
 
 - **Decoding** first parses the sentence (function words), then reads each content word with a backtracking parser that finds *every* way to read it. The sounds are chosen so that there is always exactly one. The test suite checks this on thousands of randomly built words, including stacks of affixes, prefixes and extensions.
-- **Encoding** is deterministic. It segments the melody greedily, and at each point picks the spelling that saves the most letters compared with spelling the notes out (with a small preference for words that end where musical phrases end). It then verifies that the result expands back to exactly the input.
+- **Encoding** is deterministic and works phrase by phrase (phrases end at silences and long notes):
+  1. If the whole phrase is a repeat, transposition, inversion or retrograde of earlier phrases, or one of them with a new ending, it is named that way (`Hi`, `Hade`, `Unhi…`, `Hi on …`), with earlier words grouped by `and` if needed.
+  2. Otherwise the phrase is new material, laid out by **dynamic programming**: the cheapest sequence of words, counting letters, a cost for each word break inside the phrase (lower after a note longer than the next, a natural sub-phrase point), and penalties for very long words and stray one-note words. Words may use any morphology (`-zzle`, copies, references to phrases already named), and a word may run into the next phrase if it ends exactly at a phrase end (*Pibidaly*).
+  3. The result is checked: it must expand back to exactly the input.
 - **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilifilidilidra* spells out what *Ifididrazzle* says with an affix, and *Ada* is *Idi* with doubled lengths.
 
 Spaces separate words and matter. Case, accents and punctuation don't: hyphens work as spaces.
@@ -87,7 +90,7 @@ A note on limits: no reversible code can make *every* melody's name short (there
 ### Ideas for later
 
 - **More syntax**: variations that change the *start* of a phrase, endings of a different length, nested groups.
-- **Smarter phrasing inside new material**: a line with no repeats can still be split into several short words where a musician would hear one phrase.
+- **Metre-aware phrasing**: use beats and bar lines (when known) to choose word breaks.
 - **Diatonic sequences**: copies that move within a scale rather than by exact semitones.
 - **Rhythm templates**: a suffix for a whole word's rhythm instead of one vowel per note.
 - **A real-word phrase view** of the same canonical melody.

@@ -280,7 +280,16 @@ describe('morphology', () => {
   it('syntax: "on" can vary a whole run of earlier words, grouping them with "and"', () => {
     const ode =
       'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:3/2 D4:1/2 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:3/2 C4:1/2 C4:2';
-    expect(name(ode)).toBe('Alabada and Ladragry and Draladadaledrilo Hi on Dredrilo');
+    expect(name(ode)).toBe('Alabadaladrabradra and Draladadaledrilo Hi on Dredrilo');
+  });
+
+  it('lays new material out in phrase-sized words', () => {
+    // a scale is one phrase: one word, not fragments
+    expect(name('C4 D4 E4 F4 G4 A4 B4 C5:2')).toBe('Ididibidididiba');
+    // words still repeat across a phrase end when that's the structure
+    expect(name('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2')).toBe('Ididiprily Pibidaly');
+    // Mary had a little lamb: three phrases, three words
+    expect(name('E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2')).toBe('Idridrididilila Drilila Digila');
   });
 
   it('encodes long melodies quickly', () => {

@@ -18,6 +18,10 @@
  *
  * "Phrases back" (hi, ha, he...) counts the constituents before the current
  * one, plus the earlier members of the current group.
+ *
+ * The encoder works phrase by phrase (phrases end at silences and long notes):
+ * a phrase that repeats or varies earlier phrases is named by reference;
+ * new material is laid out by dynamic programming over word breaks.
  */
 
 import {
@@ -141,11 +145,20 @@ export function sentenceText(tokens: WordAnalysis[]): string {
 // Encoder
 
 const MAX_BLOCK = 24;
-const MAX_LITERAL = 8;
+/** Longest plain stem considered, in notes. */
+const MAX_WORD_NOTES = 12;
+/** Words longer than this many letters read badly... */
+const LONG_WORD = 16;
+/** ...and pay this much per extra letter. */
+const LONG_PENALTY = 1;
+/** A word break inside a phrase costs this many letters... */
+const HARD_BREAK = 5;
+/** ...or this many after a note longer than the next (a natural sub-phrase point). */
+const SOFT_BREAK = 2;
+/** A one-note word in the middle of a phrase. */
+const FRAGMENT = 3;
 /** Longest run of phrases one group may join. */
 const MAX_GROUP = 12;
-/** Words that end where phrases end read better; worth a few letters. */
-const PHRASE_BONUS = 3;
 
 /** Same shape: relative pitches, lengths, and inner silences (the final silence is free). */
 function sameShape(a: Note[], b: Note[]): boolean {
@@ -414,17 +427,6 @@ class Encoder {
     return { top, targets, unit };
   }
 
-  best(i: number): (Candidate & { saving: number }) | null {
-    let best: (Candidate & { saving: number }) | null = null;
-    for (const c of this.candidates(i)) {
-      const raw = this.literalCost(i, c.len) - c.cost;
-      if (raw <= 0) continue;
-      const saving = raw + (this.phraseEnd(i + c.len - 1) ? PHRASE_BONUS : 0);
-      if (!best || saving > best.saving || (saving === best.saving && c.len > best.len)) best = { ...c, saving };
-    }
-    return best;
-  }
-
   emit(e: Emit, i: number, len: number) {
     const notes = this.notes.slice(i, i + len);
     if (e.kind === 'group') {
@@ -443,26 +445,105 @@ class Encoder {
     this.top.push(unit);
   }
 
+  /** Index just past the phrase that starts at (or contains) `pos`. */
+  phraseStop(pos: number): number {
+    let k = pos;
+    while (!this.phraseEnd(k)) k++;
+    return k + 1;
+  }
+
+  /** Letters a word "really" costs to read: very long words are penalised. */
+  readCost(letters: number): number {
+    return letters + Math.max(0, letters - 1 - LONG_WORD) * LONG_PENALTY;
+  }
+
+  /** Cost of a word break inside a phrase, after note k: cheaper at natural sub-phrase points. */
+  breakCost(k: number): number {
+    const n = this.notes;
+    return n[k].dur > n[k + 1].dur ? SOFT_BREAK : HARD_BREAK;
+  }
+
+  /**
+   * Lay out new material starting at `pos` as words, optimally: fewest letters,
+   * counting breaks inside a phrase, over-long words and stray one-note words
+   * as extra cost. Options at each note: a plain stem of any length within its
+   * phrase, or any structured word (doubling, copies, references to phrases
+   * already named) that ends inside its phrase or exactly at a later phrase end.
+   * Returns where the committed words end (at or after the phrase end).
+   */
+  layoutPhrase(pos: number, stop: number): number {
+    type Option = { len: number; cost: number; emit: Emit };
+    const n = this.notes.length;
+    // Look ahead as far as any structured word starting in this phrase reaches.
+    const cands = new Map<number, Candidate[]>();
+    let horizon = stop;
+    for (let j = pos; j < stop; j++) {
+      const cs = this.candidates(j).filter((c) => {
+        if (c.emit.kind !== 'clause') return false;
+        const end = j + c.len;
+        return end <= this.phraseStop(j) || this.phraseEnd(end - 1);
+      });
+      cands.set(j, cs);
+      for (const c of cs) horizon = Math.max(horizon, j + c.len);
+    }
+    const options: Option[][] = [];
+    for (let j = pos; j < horizon; j++) {
+      const opts: Option[] = [];
+      const pstop = this.phraseStop(j);
+      for (let len = 1; len <= Math.min(pstop - j, MAX_WORD_NOTES); len++) {
+        const word = stemPlanFor(this.notes, j, len, false);
+        const fragment = len === 1 && pstop - j > 1 ? FRAGMENT : 0;
+        opts.push({ len, cost: this.readCost(this.wordCost(word, j)) + fragment, emit: { kind: 'clause', word } });
+      }
+      for (const c of j < stop ? cands.get(j)! : []) opts.push({ len: c.len, cost: this.readCost(c.cost), emit: c.emit });
+      options[j - pos] = opts;
+    }
+    const best = new Array<number>(horizon - pos + 1).fill(Infinity);
+    const choice: Option[] = [];
+    best[horizon - pos] = 0;
+    for (let j = horizon - 1; j >= pos; j--) {
+      for (const o of options[j - pos]) {
+        const end = j + o.len;
+        if (end > horizon) continue;
+        const brk = end < n && !this.phraseEnd(end - 1) ? this.breakCost(end - 1) : 0;
+        const total = o.cost + brk + best[end - pos];
+        // Ties: prefer fewer, longer words.
+        if (total < best[j - pos] || (total === best[j - pos] && o.len > choice[j - pos].len)) {
+          best[j - pos] = total;
+          choice[j - pos] = o;
+        }
+      }
+    }
+    // Commit this phrase's words (the last may run past its end); later phrases
+    // are laid out afresh, so they can point back at what was just named.
+    let j = pos;
+    while (j < stop) {
+      const o = choice[j - pos];
+      this.emit(o.emit, j, o.len);
+      j += o.len;
+    }
+    return j;
+  }
+
   run(): Sentence {
     const notes = this.notes;
     let pos = 0;
     while (pos < notes.length) {
-      const best = this.best(pos);
-      if (best) {
-        this.emit(best.emit, pos, best.len);
-        pos += best.len;
+      const stop = this.phraseStop(pos);
+      // The whole phrase (or more) as a repeat, variation or group of earlier phrases?
+      let whole: (Candidate & { saving: number }) | null = null;
+      for (const c of this.candidates(pos)) {
+        if (pos + c.len < stop) continue;
+        const saving = this.literalCost(pos, c.len) - c.cost;
+        if (saving > 0 && (!whole || saving > whole.saving || (saving === whole.saving && c.len > whole.len))) whole = { ...c, saving };
+      }
+      if (whole) {
+        this.emit(whole.emit, pos, whole.len);
+        pos += whole.len;
         continue;
       }
-      // Literal stem: runs to a phrase boundary, a length cap, or where structure begins.
-      let end = pos + 1;
-      while (end < notes.length && end - pos < MAX_LITERAL) {
-        const k = end - 1;
-        if (notes[k].rest > 0 || (k > pos && this.phraseEnd(k))) break;
-        if (this.best(end)) break;
-        end++;
-      }
-      this.emit({ kind: 'clause', word: stemPlanFor(notes, pos, end - pos, false) }, pos, end - pos);
-      pos = end;
+      // New material: lay the phrase out as well-shaped words.
+      pos = this.layoutPhrase(pos, stop);
     }
     return this.resolve(this.top, this.targets);
   }
