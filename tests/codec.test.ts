@@ -10,10 +10,14 @@ import {
   encodeCanonical,
   parseWord,
   realize,
-  spellPlans,
+  spellSentence,
+  parseSentence,
+  nameWords,
+  NameError,
   type Canonical,
   type Melody,
   type WordPlan,
+  type Sentence,
 } from '../src/codec';
 import { parseNotation, formatNotation } from '../src/notation';
 import { EXAMPLES } from '../src/examples';
@@ -95,40 +99,70 @@ describe('alphabet', () => {
   });
 });
 
-/** Random word plans (not necessarily what the encoder would choose). */
-function randomPlans(r: Rand): WordPlan[] {
-  const n = 1 + int(r, 5);
-  const plans: WordPlan[] = [];
+function randomWord(r: Rand, first: boolean, refsAvailable: number): WordPlan {
   const copies = () => Array.from({ length: r() < 0.5 ? 0 : 1 + int(r, 3) }, () => ({ t: randomStep(r), rest: randomRest(r) }));
-  for (let wi = 0; wi < n; wi++) {
-    if (wi > 0 && r() < 0.4) {
-      plans.push({ kind: 'ana', dist: 1 + int(r, wi), inv: r() < 0.3, retro: r() < 0.3, t: r() < 0.5 ? 0 : randomStep(r), endRest: randomRest(r), copies: copies() });
-    } else {
-      const len = 1 + int(r, 5);
-      plans.push({
-        kind: 'stem',
-        junction: wi === 0 ? null : randomStep(r),
-        notes: Array.from({ length: len }, (_, k) => ({ step: k === 0 ? 0 : randomStep(r), dur: randomDur(r), rest: k === len - 1 ? 0 : randomRest(r) })),
-        zzle: len > 1 && r() < 0.3,
-        endRest: randomRest(r),
-        copies: copies(),
-      });
+  if (!first && refsAvailable > 0 && r() < 0.4) {
+    return { kind: 'ana', dist: 1 + int(r, refsAvailable), inv: r() < 0.3, retro: r() < 0.3, t: r() < 0.5 ? 0 : randomStep(r), endRest: randomRest(r), copies: copies() };
+  }
+  const len = 1 + int(r, 5);
+  return {
+    kind: 'stem',
+    junction: first ? null : randomStep(r),
+    notes: Array.from({ length: len }, (_, k) => ({ step: k === 0 ? 0 : randomStep(r), dur: randomDur(r), rest: k === len - 1 ? 0 : randomRest(r) })),
+    zzle: len > 1 && r() < 0.3,
+    endRest: randomRest(r),
+    copies: copies(),
+  };
+}
+
+/** Random sentences (not necessarily what the encoder would choose), all valid. */
+function randomSentence(r: Rand): Sentence {
+  for (;;) {
+    const s: Sentence = [];
+    const n = 1 + int(r, 4);
+    for (let c = 0; c < n; c++) {
+      const con = [];
+      const members = r() < 0.3 ? 2 + int(r, 2) : 1;
+      for (let m = 0; m < members; m++) {
+        const first = c === 0 && m === 0;
+        const clause: { word: WordPlan; tail?: WordPlan } = { word: randomWord(r, first, c + m) };
+        if (!first && r() < 0.25) clause.tail = { ...randomWord(r, false, 0), copies: [] };
+        con.push(clause);
+      }
+      s.push(con);
+    }
+    try {
+      spellSentence(s);
+      return s;
+    } catch (e) {
+      if (!(e instanceof NameError)) throw e; // e.g. an ending longer than its phrase: try again
     }
   }
-  return plans;
 }
 
 describe('grammar', () => {
-  it('every spelled word has exactly one reading, and it is the plan it came from', () => {
+  it('every spelled content word has exactly one reading, and it is the plan it came from', () => {
     const r = rng(11);
-    for (let t = 0; t < 3000; t++) {
-      const plans = randomPlans(r);
-      const { words } = spellPlans(plans);
-      words.forEach((w, wi) => {
-        const { plans: readings } = parseWord(w.text, wi === 0);
-        expect(readings.length, `"${w.text}"`).toBe(1);
-        expect(readings[0], `"${w.text}"`).toEqual(plans[wi]);
-      });
+    for (let t = 0; t < 2000; t++) {
+      const s = randomSentence(r);
+      const { tokens } = spellSentence(s);
+      let first = true;
+      for (const tok of tokens) {
+        if (!tok.plan) continue;
+        const { plans } = parseWord(tok.text, first);
+        first = false;
+        expect(plans.length, `"${tok.text}"`).toBe(1);
+        expect(plans[0], `"${tok.text}"`).toEqual(tok.plan);
+      }
+    }
+  });
+
+  it('a spelled sentence parses back to the same syntax tree', () => {
+    const r = rng(12);
+    for (let t = 0; t < 2000; t++) {
+      const s = randomSentence(r);
+      const text = spellSentence(s).tokens.map((x) => x.text).join(' ');
+      expect(parseSentence(nameWords(text)), text).toEqual(s);
     }
   });
 });
@@ -168,16 +202,18 @@ describe('round trip', () => {
     }
   });
 
-  it('structure makes names shorter than one syllable per note', () => {
+  it('structure makes names much shorter than spelling every note', () => {
     const r = rng(9);
-    let notes = 0;
-    let letters = 0;
+    let structured = 0;
+    let literal = 0;
     for (let t = 0; t < 500; t++) {
-      const c = structuredCanonical(r);
-      notes += c.length;
-      letters += encodeCanonical(c).name.replace(/ /g, '').length;
+      const c = encodeCanonical(structuredCanonical(r)).canonical;
+      structured += encodeCanonical(c).name.replace(/ /g, '').length;
+      // the same melody as one plain stem: one syllable per note
+      const stem: WordPlan = { kind: 'stem', junction: null, notes: c.map((n, i) => ({ ...n, rest: i === c.length - 1 ? 0 : n.rest })), zzle: false, endRest: 0, copies: [] };
+      literal += spellSentence([[{ word: stem }]]).tokens[0].text.length;
     }
-    expect(letters / notes).toBeLessThan(2.4);
+    expect(structured / literal).toBeLessThan(0.8);
   });
 
   it('is transposition and tempo invariant', () => {
@@ -237,6 +273,26 @@ describe('morphology', () => {
     expect(name('C4 E4 G4 B4 r B4 G4 E4 C4')).toBe('Ipifyn Rehi'); // C E, again up a fifth; then all of it backwards
   });
 
+  it('syntax: "on" gives a phrase a new ending', () => {
+    expect(name('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')).toBe('Elidodrotobroo Hi on Fodroo');
+  });
+
+  it('syntax: "and" groups phrases so one word can bring them all back', () => {
+    const twinkle =
+      'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2';
+    expect(name(twinkle)).toBe('Ifididrazzle and Dribridridrazzle Fidribridrazzlely Ha');
+    // inside a group, members are visible on their own
+    expect(decode('Ipiga and Hi').canonicalName).toBe(decode('Ipiga Hi').canonicalName);
+  });
+
+  it('syntax errors are explained', () => {
+    expect(() => decode('Ipiga and')).toThrow(/needs a phrase/);
+    expect(() => decode('Ipiga on')).toThrow(/needs a phrase/);
+    expect(() => decode('Ipiga and on Hi')).toThrow(/can't follow/);
+    expect(() => decode('Ipiga Hi on Fidrabo')).toThrow(/replaces the last 3/);
+    expect(() => decode('Ipiga or Hi')).toThrow(/function word/);
+  });
+
   it('accepts case, accents and punctuation; words are separated by anything else', () => {
     const a = decode('Ifididrazzle Dribridridrazzle');
     expect(decode('ifididrazzle-DRIBRIDRIDRAZZLE').canonicalName).toBe(a.canonicalName);
@@ -255,7 +311,7 @@ describe('morphology', () => {
     expect(() => decode('Bob')).toThrow(/vowel/);
     expect(() => decode('Aqa')).toThrow(/read/);
     expect(() => decode('Avi')).toThrow(/read/);
-    expect(() => decode('I Ho')).toThrow(/back/);
+    expect(() => decode('I Ho')).toThrow(/no phrase 4 back/);
     expect(() => decode('')).toThrow();
   });
 });

@@ -552,6 +552,16 @@ function example(c: Canonical) {
 
 
 const named = (notation: string) => encode(parseNotation(notation)).name;
+const syntax = table(
+  'Syntax: function words relate phrases',
+  ['Word', 'Means', 'Example'],
+  [
+    ['X on Y', 'phrase X, but its ending replaced by Y', `${named('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')} (Happy Birthday)`],
+    ['X and Y', 'X then Y as one group: a later hi/ha… brings back both', `${named(EXAMPLES[1].notation)} (Twinkle, Twinkle)`],
+  ],
+  [0],
+);
+syntax.classList.add('wide');
 const morph = table(
   'Morphology: affixes describe structure',
   ['Affix', 'Means', 'Example'],
@@ -569,6 +579,7 @@ const morph = table(
 morph.classList.add('wide');
 const alphabet = $('#alphabet');
 alphabet.append(
+  syntax,
   morph,
   table(
     'Consonants before the vowel: the step',

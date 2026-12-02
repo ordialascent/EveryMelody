@@ -17,7 +17,7 @@
  * so treat them as frozen once names are in the wild (see VERSION).
  */
 
-export const VERSION = 2;
+export const VERSION = 3;
 
 /** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
 export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;

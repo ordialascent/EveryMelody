@@ -1,18 +1,18 @@
 # EveryMelody
 
-**Every melody has a name.** Play, type, hum or upload a tune and get its name, an English-sounding phrase like *Ifididrazzle Dribridridrazzle*. Type a name and hear its melody.
+**Every melody has a name.** Play, type, hum or upload a tune and get its name, an English-sounding phrase like *Elidodrotobroo Hi on Fodroo* (Happy Birthday). Type a name and hear its melody.
 
 The mapping is **deterministic and reversible**: the same melody always gets the same name, a name gives back exactly one melody, and no two melodies share a name. It works for every melody, of any length, with no dictionary and no database.
 
-Names are **not** one syllable per note. They are built with morphological rules (affixes, back-references, derivation) that describe the melody's *structure*, so a name grows with how much new material a melody has, not with how many notes it has:
+Names are **not** one syllable per note. They are built with **morphology** (affixes and back-references inside words) and **syntax** (function words relating phrases) that describe the melody's *structure*. A name grows with how much new material a melody has, not with how many notes it has:
 
 | Melody | Notes | Name |
 | --- | --: | --- |
-| Twinkle, Twinkle (whole song) | 42 | Ifididrazzle Dribridridrazzle Fidribridrazzlely He He |
+| Twinkle, Twinkle (whole song) | 42 | Ifididrazzle and Dribridridrazzle Fidribridrazzlely Ha |
 | Frère Jacques (whole round) | 32 | Adadapraly Pabadoly Lididridribrapraly Latratoly |
 | Frère Jacques (first line) | 14 | Ididiprily Pibidaly |
 | Mary Had a Little Lamb | 13 | Idridridi Dililadry Digila |
-| Happy Birthday | 12 | Elidodrotobroo Prelidodrofodroo |
+| Happy Birthday | 12 | Elidodrotobroo Hi on Fodroo |
 
 ## How it works
 
@@ -43,16 +43,33 @@ The first word starts with a vowel because the first note has no step. Every lat
 | `-zzle` | frequentative: every note but the last is sung twice | *Ifididrazzle* = C C G G A A G |
 | `-ly` | the last block again | *Ididiprily* = (C D E C) twice |
 | `-dy`, `-fry`, … (step + `y`) | the last block again, moved by that step | *Idididy* = C D E, then D E F♯ |
-| `hi`, `ha`, `he`, `ho`, … | anaphor: the word 1, 2, 3, 4… back | *Ipigitibran Driprigran **Ha*** |
+| `hi`, `ha`, `he`, `ho`, … | anaphor: the phrase 1, 2, 3, 4… back | *Ipigitibran Driprigran **Ha*** |
 | `h…-de`, `h…-fre`, … | …transposed by that step | *Ipigitibran Driprigran **Hade*** |
 | `un-` | …upside down (inverted) | *Ipigan **Unhife*** |
 | `re-` | …backwards (retrograde) | *Ipifyn **Rehi*** |
 
 Affixes stack: *Fidribridrazzlely* is a stem, with each note doubled, then the whole thing again. Bigger numbers (leaps beyond an octave, lengths above 8, silences above 8, references more than 8 words back) add extension syllables starting with `v`, `w` and `j`, so there are no limits. Codas (`n`, `m`, …) after any morpheme mean silence at that point.
 
-### 4. Reversibility
+### 4. Syntax: sentences
 
-- **Decoding** is a backtracking parser that finds *every* way to read a word. The sounds are chosen so that there is always exactly one. The test suite checks this on thousands of randomly built words, including stacks of affixes, prefixes and extensions.
+```
+Name        := Constituent+
+Constituent := Clause ("and" Clause)*      coordination
+Clause      := Content ("on" Content)?     variation
+```
+
+| Construction | Meaning | Example |
+| --- | --- | --- |
+| `X on Y` | phrase X, with its last \|Y\| notes replaced by Y ("same line, new ending") | Happy Birthday: *Elidodrotobroo **Hi on Fodroo*** |
+| `X and Y` | X then Y as **one constituent**: a later anaphor brings the whole group back | Twinkle: *Ifididrazzle **and** Dribridridrazzle Fidribridrazzlely **Ha*** |
+
+"Phrases back" (`hi`, `ha`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Ha* is two constituents back, which is the whole *Ifididrazzle and Dribridridrazzle* group.
+
+Function words are lower-case and vowel-initial. Only the first word of a name can start with a vowel (other than the `un-` prefix), so function words and content words can never be confused. A stem never runs across a phrase ending (a silence or long note), because joining phrases is syntax's job, not a word's.
+
+### 5. Reversibility
+
+- **Decoding** first parses the sentence (function words), then reads each content word with a backtracking parser that finds *every* way to read it. The sounds are chosen so that there is always exactly one. The test suite checks this on thousands of randomly built words, including stacks of affixes, prefixes and extensions.
 - **Encoding** is deterministic. It segments the melody greedily, and at each point picks the spelling that saves the most letters compared with spelling the notes out (with a small preference for words that end where musical phrases end). It then verifies that the result expands back to exactly the input.
 - **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilifilidilidra* spells out what *Ifididrazzle* says with an affix, and *Ada* is *Idi* with doubled lengths.
 
@@ -62,7 +79,7 @@ A note on limits: no reversible code can make *every* melody's name short (there
 
 ### Ideas for later
 
-- **Variation morphology**: "the phrase before, but with a new ending" (Happy Birthday, Ode to Joy).
+- **More syntax**: variations that change the *start* of a phrase, endings of a different length, nested groups.
 - **Diatonic sequences**: copies that move within a scale rather than by exact semitones.
 - **Rhythm templates**: a suffix for a whole word's rhythm instead of one vowel per note.
 - **A real-word phrase view** of the same canonical melody.
@@ -85,7 +102,7 @@ npm test         # round trips, uniqueness, grammar fuzzing (one reading per wor
 npm run build    # static site in dist/
 ```
 
-The codec in `src/codec/` is pure TypeScript with no dependencies and can be used on its own:
+The codec in `src/codec/` (`morphology.ts` for words, `syntax.ts` for sentences and the encoder) is pure TypeScript with no dependencies and can be used on its own:
 
 ```ts
 import { encode, decode, realize } from './src/codec';
@@ -98,4 +115,4 @@ realize(decode('Ifididrazzle').canonical, 60);        // back to MIDI pitches + 
 
 Pushes to `main` run the tests and deploy to GitHub Pages through GitHub Actions (`.github/workflows/deploy.yml`).
 
-**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 2`: morphology; version 1 was one syllable per note).
+**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 3`: morphology + syntax; 2 was morphology only; 1 was one syllable per note).

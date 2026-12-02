@@ -1,0 +1,569 @@
+/**
+ * Sentence-level syntax: how words combine into a name.
+ *
+ *   Name        := Constituent+
+ *   Constituent := Clause ("and" Clause)*        coordination: one group
+ *   Clause      := Content ("on" Content)?       variation: X, ending on Y
+ *
+ * Content words are stems or anaphors (morphology.ts). Function words are
+ * lower-case and vowel-initial. Only the first word of a name may start with a
+ * vowel (apart from the "un-" prefix), so a function word can never be read as
+ * a content word, and vice versa.
+ *
+ *   X on Y      phrase X with its last |Y| notes replaced by Y ("same line,
+ *               new ending").
+ *   X and Y     X then Y, as ONE constituent: later anaphors count it as one
+ *               phrase, so "Ha" can bring back a whole section. Inside the
+ *               group, members are visible on their own ("X and Hi" = X twice).
+ *
+ * "Phrases back" (hi, ha, he...) counts the constituents before the current
+ * one, plus the earlier members of the current group.
+ */
+
+import {
+  NameError,
+  expandWord,
+  parseWord,
+  spellWord,
+  transform,
+  type AnaPlan,
+  type Copy,
+  type Morpheme,
+  type Note,
+  type StemPlan,
+  type WordAnalysis,
+  type WordPlan,
+} from './morphology';
+import { canonicalize, normalizeCanonical, type Canonical, type Melody } from './melody';
+
+export const FW_AND = 'and';
+export const FW_ON = 'on';
+export const FUNCTION_WORDS = [FW_AND, FW_ON] as const;
+
+export interface Clause {
+  word: WordPlan;
+  /** "on" + tail: replaces the last |tail| notes of `word`. */
+  tail?: WordPlan;
+}
+export type Constituent = Clause[];
+export type Sentence = Constituent[];
+
+// ---------------------------------------------------------------------------
+// Expansion and spelling
+
+const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
+
+interface Spelled {
+  notes: Note[];
+  tokens: WordAnalysis[];
+}
+
+/** Expand and spell a sentence in one walk. Throws NameError (with the token index) on nonsense. */
+export function spellSentence(s: Sentence): Spelled {
+  const visible: Note[][] = [];
+  const all: Note[] = [];
+  const tokens: WordAnalysis[] = [];
+  const fail = (e: unknown): never => {
+    if (e instanceof NameError) throw e;
+    throw new NameError(`Word ${tokens.length + 1}: ${(e as Error).message}.`, tokens.length);
+  };
+  for (const con of s) {
+    const members: Note[][] = [];
+    con.forEach((cl, k) => {
+      if (k > 0) {
+        tokens.push({
+          text: FW_AND,
+          plan: null,
+          morphemes: [{ text: FW_AND, kind: 'and', label: 'group', gloss: 'and: joins phrases into one group, so a later hi/ha/he… can bring back the whole group', notes: [] }],
+          range: [all.length, all.length],
+        });
+      }
+      const refs = [...visible, ...members];
+      const offset = all.length;
+      const prev = all[all.length - 1];
+      let base;
+      try {
+        base = spellWord(cl.word, refs, prev, offset);
+      } catch (e) {
+        fail(e);
+      }
+      base = base!;
+      let notes = base.notes;
+      const baseTok: WordAnalysis = { text: base.text, plan: cl.word, morphemes: base.morphemes, range: [offset, offset + notes.length] };
+      tokens.push(baseTok);
+      if (cl.tail) {
+        let probe;
+        try {
+          probe = expandWord(cl.tail, refs, notes[0]);
+        } catch (e) {
+          fail(e);
+        }
+        const k = probe!.notes.length;
+        if (k >= notes.length) {
+          throw new NameError(`“on” replaces the last ${k} notes, but the phrase before it only has ${notes.length}.`, tokens.length);
+        }
+        const kept = notes.slice(0, notes.length - k);
+        const cut = offset + kept.length;
+        baseTok.range = [offset, cut];
+        for (const m of baseTok.morphemes) m.notes = m.notes.filter((n) => n < cut);
+        tokens.push({
+          text: FW_ON,
+          plan: null,
+          morphemes: [{ text: FW_ON, kind: 'on', label: `new ending`, gloss: `on: …but its last ${k} note${k === 1 ? '' : 's'} replaced by the next word`, notes: range(cut, cut + k) }],
+          range: [cut, cut],
+        });
+        let tail;
+        try {
+          tail = spellWord(cl.tail, refs, kept[kept.length - 1], cut);
+        } catch (e) {
+          fail(e);
+        }
+        tokens.push({ text: tail!.text, plan: cl.tail, morphemes: tail!.morphemes, range: [cut, cut + k] });
+        notes = [...kept, ...tail!.notes];
+      }
+      members.push(notes);
+      all.push(...notes);
+    });
+    visible.push(members.flat());
+  }
+  return { notes: all, tokens };
+}
+
+function titleCase(w: string): string {
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+export function sentenceText(tokens: WordAnalysis[]): string {
+  return tokens.map((t) => (t.plan ? titleCase(t.text) : t.text)).join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// Encoder
+
+const MAX_BLOCK = 24;
+const MAX_LITERAL = 8;
+/** Words that end where phrases end read better; worth a few letters. */
+const PHRASE_BONUS = 3;
+
+/** Same shape: relative pitches, lengths, and inner silences (the final silence is free). */
+function sameShape(a: Note[], b: Note[]): boolean {
+  if (a.length !== b.length) return false;
+  const a0 = a[0].pitch;
+  const b0 = b[0].pitch;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].pitch - a0 !== b[i].pitch - b0 || a[i].dur !== b[i].dur) return false;
+    if (i < a.length - 1 && a[i].rest !== b[i].rest) return false;
+  }
+  return true;
+}
+
+/** Length of the longest common prefix of shapes, counting a note only if its silence matches too. */
+function sharedPrefix(a: Note[], notes: Note[], i: number): number {
+  const a0 = a[0].pitch;
+  const b0 = notes[i].pitch;
+  let k = 0;
+  while (k < a.length && i + k < notes.length) {
+    const x = a[k];
+    const y = notes[i + k];
+    if (x.pitch - a0 !== y.pitch - b0 || x.dur !== y.dur || x.rest !== y.rest) break;
+    k++;
+  }
+  return k;
+}
+
+function canZzle(block: Note[]): boolean {
+  if (block.length < 3 || block.length % 2 === 0) return false;
+  for (let k = 0; k < block.length - 1; k += 2) {
+    const a = block[k];
+    const b = block[k + 1];
+    if (a.pitch !== b.pitch || a.dur !== b.dur || a.rest !== 0) return false;
+  }
+  return true;
+}
+
+function stemPlanFor(notes: Note[], i: number, len: number, zzle: boolean): StemPlan {
+  const block = notes.slice(i, i + len);
+  const base = zzle ? block.filter((_, k) => k % 2 === 0) : block;
+  const restOf = (k: number) => (zzle ? block[Math.min(2 * k + 1, block.length - 1)].rest : block[k].rest);
+  return {
+    kind: 'stem',
+    junction: i === 0 ? null : notes[i].pitch - notes[i - 1].pitch,
+    notes: base.map((n, k) => ({ step: k === 0 ? 0 : n.pitch - base[k - 1].pitch, dur: n.dur, rest: k === base.length - 1 ? 0 : restOf(k) })),
+    zzle,
+    endRest: block[block.length - 1].rest,
+    copies: [],
+  };
+}
+
+/** Copies of the block notes[i, i+b) that follow it. */
+function followingCopies(notes: Note[], i: number, b: number): Copy[] {
+  const copies: Copy[] = [];
+  let j = i + b;
+  while (j + b <= notes.length && sameShape(notes.slice(j - b, j), notes.slice(j, j + b))) {
+    copies.push({ t: notes[j].pitch - notes[j - b].pitch, rest: notes[j + b - 1].rest });
+    j += b;
+  }
+  return copies;
+}
+
+function modeDuration(notes: Note[]): number {
+  const counts = new Map<number, number>();
+  for (const n of notes) counts.set(n.dur, (counts.get(n.dur) ?? 0) + 1);
+  let mode = notes[0].dur;
+  for (const [d, k] of counts) if (k > counts.get(mode)! || (k === counts.get(mode) && d < mode)) mode = d;
+  return mode;
+}
+
+/** Encoder's working structure: anaphors point at units by identity, not distance. */
+interface EClause {
+  word: WordPlan;
+  tail?: WordPlan;
+  notes: Note[];
+  /** The unit this clause was created as (stays its identity inside a group). */
+  origin: EUnit;
+}
+interface EUnit {
+  clauses: EClause[];
+}
+
+type Emit =
+  | { kind: 'clause'; word: WordPlan; tail?: WordPlan; target?: EUnit; tailTarget?: EUnit }
+  | { kind: 'group'; from: number; to: number; word: AnaPlan };
+
+interface Candidate {
+  emit: Emit;
+  len: number;
+  cost: number;
+}
+
+class Encoder {
+  top: EUnit[] = [];
+  targets = new Map<AnaPlan, EUnit>();
+  mode: number;
+
+  constructor(private notes: Note[]) {
+    this.mode = modeDuration(notes);
+  }
+
+  unitNotes(u: EUnit): Note[] {
+    return u.clauses.flatMap((c) => c.notes);
+  }
+
+  refs(): Note[][] {
+    return this.top.map((u) => this.unitNotes(u));
+  }
+
+  phraseEnd(k: number): boolean {
+    const n = this.notes;
+    return k === n.length - 1 || n[k].rest > 0 || n[k].dur >= 2 * this.mode;
+  }
+
+  /** Turn the working structure into a sentence, resolving targets to distances. */
+  resolve(top: EUnit[], targets: Map<AnaPlan, EUnit>): Sentence {
+    const visible: EUnit[] = [];
+    const fix = (p: WordPlan | undefined, keys: EUnit[]): WordPlan | undefined => {
+      if (!p || p.kind !== 'ana' || !targets.has(p)) return p;
+      const idx = keys.lastIndexOf(targets.get(p)!);
+      if (idx < 0) throw new Error('unreachable target');
+      return { ...p, dist: keys.length - idx };
+    };
+    return top.map((u) => {
+      const inner: EUnit[] = [];
+      const con = u.clauses.map((c) => {
+        const keys = [...visible, ...inner];
+        const out: Clause = { word: fix(c.word, keys)! };
+        if (c.tail) out.tail = fix(c.tail, keys);
+        inner.push(c.origin);
+        return out;
+      });
+      visible.push(u);
+      return con;
+    });
+  }
+
+  wordCost(p: WordPlan, i: number): number {
+    return spellWord(p, this.refs(), this.notes[i - 1]).text.length + 1;
+  }
+
+  literalCost(i: number, len: number): number {
+    return this.wordCost(stemPlanFor(this.notes, i, len, false), i);
+  }
+
+  candidates(i: number): Candidate[] {
+    const notes = this.notes;
+    const out: Candidate[] = [];
+    const refs = this.refs();
+    const withCopies = (plan: WordPlan, baseLen: number, target?: EUnit) => {
+      const copies = followingCopies(notes, i, baseLen);
+      for (let c = 0; c <= copies.length; c++) {
+        const p = { ...plan, copies: copies.slice(0, c) } as WordPlan;
+        if (p.kind === 'stem' && !p.zzle && c === 0) continue; // plain literal: not structure
+        out.push({ emit: { kind: 'clause', word: p, target }, len: baseLen * (c + 1), cost: this.wordCost(p, i) });
+      }
+    };
+    // Stems with structure. A stem never runs across the end of a phrase:
+    // joining phrases is the syntax's job, so words stay word-sized.
+    for (let b = 1; b <= Math.min(MAX_BLOCK, notes.length - i); b++) {
+      if (b > 1 && this.phraseEnd(i + b - 2)) break;
+      withCopies(stemPlanFor(notes, i, b, false), b);
+      if (canZzle(notes.slice(i, i + b))) withCopies(stemPlanFor(notes, i, b, true), b);
+    }
+    // Anaphors and variations of earlier phrases.
+    this.top.forEach((unit, ui) => {
+      const ref = refs[ui];
+      const dist = this.top.length - ui;
+      for (const inv of [false, true])
+        for (const retro of [false, true]) {
+          const tr = transform(ref, inv, retro);
+          const L = tr.length;
+          const t = notes[i].pitch - tr[0].pitch;
+          const ana: AnaPlan = { kind: 'ana', dist, inv, retro, t, endRest: 0, copies: [] };
+          if (i + L <= notes.length && sameShape(tr, notes.slice(i, i + L))) {
+            withCopies({ ...ana, endRest: notes[i + L - 1].rest }, L, unit);
+          }
+          // "X on Y": shared beginning, new ending of the same length.
+          const shared = Math.min(sharedPrefix(tr, notes, i), L - 1);
+          for (let P = shared; P >= 2; P--) {
+            const k = L - P;
+            if (i + P + k > notes.length) continue;
+            for (const zz of [false, true]) {
+              if (zz && !canZzle(notes.slice(i + P, i + P + k))) continue;
+              const tail = stemPlanFor(notes, i + P, k, zz);
+              const cost = this.wordCost(ana, i) + (FW_ON.length + 1) + spellWord(tail, refs, notes[i + P - 1]).text.length + 1;
+              out.push({ emit: { kind: 'clause', word: ana, tail, target: unit }, len: P + k, cost });
+            }
+          }
+        }
+    });
+    // A whole run of earlier phrases again: group them with "and", then point back once.
+    for (let a = 0; a < this.top.length - 1; a++) {
+      if (this.top[a].clauses.length > 1) continue;
+      let span: Note[] = this.unitNotes(this.top[a]);
+      for (let b = a + 1; b < this.top.length; b++) {
+        if (this.top[b].clauses.length > 1) break;
+        span = [...span, ...this.unitNotes(this.top[b])];
+        const L = span.length;
+        if (i + L > notes.length || !sameShape(span, notes.slice(i, i + L))) continue;
+        const word: AnaPlan = { kind: 'ana', dist: 0, inv: false, retro: false, t: notes[i].pitch - span[0].pitch, endRest: notes[i + L - 1].rest, copies: [] };
+        const cost = this.groupCost(a, b, word, i, L);
+        if (cost !== null) out.push({ emit: { kind: 'group', from: a, to: b, word }, len: L, cost });
+      }
+    }
+    return out;
+  }
+
+  /** Extra letters a group would cost, or null if grouping would orphan an earlier reference. */
+  groupCost(a: number, b: number, word: AnaPlan, i: number, L: number): number | null {
+    const before = this.spelledLength(this.top, this.targets);
+    const sim = this.simulateGroup(a, b, word, i, L);
+    try {
+      return this.spelledLength(sim.top, sim.targets) - before;
+    } catch {
+      return null;
+    }
+  }
+
+  simulateGroup(a: number, b: number, word: AnaPlan, i: number, L: number) {
+    const group: EUnit = { clauses: this.top.slice(a, b + 1).flatMap((u) => u.clauses) };
+    const top = [...this.top.slice(0, a), group, ...this.top.slice(b + 1)];
+    const targets = new Map(this.targets);
+    const unit: EUnit = { clauses: [] };
+    unit.clauses.push({ word, notes: this.notes.slice(i, i + L), origin: unit });
+    targets.set(word, group);
+    top.push(unit);
+    return { top, targets };
+  }
+
+  spelledLength(top: EUnit[], targets: Map<AnaPlan, EUnit>): number {
+    const s = this.resolve(top, targets);
+    const { tokens } = spellSentence(s);
+    return tokens.reduce((acc, t) => acc + t.text.length + 1, 0);
+  }
+
+  best(i: number): (Candidate & { saving: number }) | null {
+    let best: (Candidate & { saving: number }) | null = null;
+    for (const c of this.candidates(i)) {
+      const raw = this.literalCost(i, c.len) - c.cost;
+      if (raw <= 0) continue;
+      const saving = raw + (this.phraseEnd(i + c.len - 1) ? PHRASE_BONUS : 0);
+      if (!best || saving > best.saving || (saving === best.saving && c.len > best.len)) best = { ...c, saving };
+    }
+    return best;
+  }
+
+  emit(e: Emit, i: number, len: number) {
+    const notes = this.notes.slice(i, i + len);
+    if (e.kind === 'group') {
+      const sim = this.simulateGroup(e.from, e.to, e.word, i, len);
+      this.top = sim.top;
+      this.targets = sim.targets;
+      return;
+    }
+    const unit: EUnit = { clauses: [] };
+    unit.clauses.push({ word: e.word, tail: e.tail, notes, origin: unit });
+    if (e.target && e.word.kind === 'ana') this.targets.set(e.word, e.target);
+    this.top.push(unit);
+  }
+
+  run(): Sentence {
+    const notes = this.notes;
+    let pos = 0;
+    while (pos < notes.length) {
+      const best = this.best(pos);
+      if (best) {
+        this.emit(best.emit, pos, best.len);
+        pos += best.len;
+        continue;
+      }
+      // Literal stem: runs to a phrase boundary, a length cap, or where structure begins.
+      let end = pos + 1;
+      while (end < notes.length && end - pos < MAX_LITERAL) {
+        const k = end - 1;
+        if (notes[k].rest > 0 || (k > pos && this.phraseEnd(k))) break;
+        if (this.best(end)) break;
+        end++;
+      }
+      this.emit({ kind: 'clause', word: stemPlanFor(notes, pos, end - pos, false) }, pos, end - pos);
+      pos = end;
+    }
+    return this.resolve(this.top, this.targets);
+  }
+}
+
+/** Choose a sentence for a melody (notes with absolute pitches; last rest 0). */
+export function planSentence(notes: Note[]): Sentence {
+  return new Encoder(notes).run();
+}
+
+// ---------------------------------------------------------------------------
+// Canonical melodies
+
+function canonicalToNotes(c: Canonical): Note[] {
+  let pitch = 0;
+  return c.map((n, i) => {
+    if (i > 0) pitch += n.step;
+    return { pitch, dur: n.dur, rest: n.rest };
+  });
+}
+
+function notesToCanonical(notes: Note[]): Canonical {
+  return notes.map((n, i) => ({ step: i === 0 ? 0 : n.pitch - notes[i - 1].pitch, dur: n.dur, rest: n.rest }));
+}
+
+export interface Encoded {
+  name: string;
+  canonical: Canonical;
+  sentence: Sentence;
+  /** Every word of the name, content and function words, with morphemes. */
+  words: WordAnalysis[];
+}
+
+export function encodeCanonical(canonical: Canonical): Encoded {
+  const c = normalizeCanonical(canonical);
+  const sentence = planSentence(canonicalToNotes(c));
+  const { notes, tokens } = spellSentence(sentence);
+  // Safety net: the spelling must expand back to exactly this melody.
+  if (JSON.stringify(notesToCanonical(notes)) !== JSON.stringify(c)) throw new Error('Internal error: encoding did not round-trip.');
+  return { name: sentenceText(tokens), canonical: c, sentence, words: tokens };
+}
+
+/** Name a melody. */
+export function encode(melody: Melody): Encoded {
+  return encodeCanonical(canonicalize(melody));
+}
+
+export function nameOf(melody: Melody): string {
+  return encode(melody).name;
+}
+
+// ---------------------------------------------------------------------------
+// Decoder
+
+/** Split a name into lower-case words (any non-letter separates words). */
+export function nameWords(name: string): string[] {
+  return name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+}
+
+export function cleanName(name: string): string {
+  return nameWords(name).join(' ');
+}
+
+const isFunctionWord = (w: string, index: number) => index > 0 && (FUNCTION_WORDS as readonly string[]).includes(w);
+
+function readContent(w: string | undefined, wi: number, after?: string): WordPlan {
+  if (w === undefined) throw new NameError(`A name can't end with “${after}”: it needs a phrase after it.`, wi);
+  if (isFunctionWord(w, wi)) throw new NameError(`“${w}” can't follow “${after}”: a phrase must come between them.`, wi);
+  const { plans, far } = parseWord(w, wi === 0);
+  if (plans.length === 1) return plans[0];
+  if (plans.length > 1) throw new Error(`Internal error: “${w}” can be read ${plans.length} ways.`);
+  if (wi === 0 && !/^[aeiou]/.test(w)) throw new NameError(`A name starts with a vowel (the first note has no step to spell), but “${w}” doesn't.`, wi);
+  if (wi > 0 && /^[aeiou]/.test(w) && !w.startsWith('un')) {
+    throw new NameError(`Only the first word starts with a vowel. “${w}” isn't a function word (${FUNCTION_WORDS.join(', ')}) and would need a step, or un-/re-/h- to point back.`, wi);
+  }
+  const ok = w.slice(0, far);
+  throw new NameError(`Can't read “${w}”${ok && far < w.length ? ` past “${ok}”` : ''}.`, wi);
+}
+
+/** Parse words into a sentence (syntax only; no expansion). */
+export function parseSentence(words: string[]): Sentence {
+  const s: Sentence = [];
+  let i = 0;
+  while (i < words.length) {
+    if (isFunctionWord(words[i], i)) throw new NameError(`“${words[i]}” needs a phrase before it.`, i);
+    const con: Constituent = [];
+    for (;;) {
+      const clause: Clause = { word: readContent(words[i], i) };
+      i++;
+      if (words[i] === FW_ON && i > 0) {
+        clause.tail = readContent(words[i + 1], i + 1, FW_ON);
+        i += 2;
+      }
+      con.push(clause);
+      if (words[i] === FW_AND && i > 0) {
+        readContent(words[i + 1], i + 1, FW_AND); // validate early for a clear message
+        i++;
+        continue;
+      }
+      break;
+    }
+    s.push(con);
+  }
+  return s;
+}
+
+export interface Decoded {
+  /** The melody exactly as spelled. */
+  spelled: Canonical;
+  /** The melody in canonical form. */
+  canonical: Canonical;
+  sentence: Sentence;
+  /** Word-by-word analysis of the input as typed. */
+  words: WordAnalysis[];
+  /** The name the encoder gives this melody. */
+  canonicalName: string;
+  isCanonical: boolean;
+}
+
+export function decode(name: string): Decoded {
+  const ws = nameWords(name);
+  if (ws.length === 0) throw new NameError('Type a name.', 0);
+  const sentence = parseSentence(ws);
+  const { notes, tokens } = spellSentence(sentence);
+  const spelled = notesToCanonical(notes);
+  const enc = encodeCanonical(spelled);
+  return {
+    spelled,
+    canonical: enc.canonical,
+    sentence,
+    words: tokens.map((t, i) => ({ ...t, text: ws[i] })),
+    canonicalName: enc.name,
+    isCanonical: cleanName(enc.name) === ws.join(' '),
+  };
+}
+
+export type { Morpheme };
