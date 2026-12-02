@@ -34,6 +34,8 @@ import {
   VOWELS,
   ZZLE,
   describeStep,
+  digitFor,
+  vowelFor,
   onsetToStep,
   stepToOnset,
 } from './tables';
@@ -147,8 +149,8 @@ function stepParts(step: number): { onset: string; oct: string } {
   return { onset: stepToOnset(Math.sign(step) * base), oct: mods(Math.floor((m - 1) / MAX_STEP), MOD_OCTAVE) };
 }
 
-function spellDur(d: number) {
-  return { vowel: VOWELS[(d - 1) % BASE_V], more: mods(Math.floor((d - 1) / BASE_V), MOD_DURATION) };
+function spellDur(d: number, odd = false) {
+  return { vowel: VOWELS[vowelFor((d - 1) % BASE_V, odd)], more: mods(Math.floor((d - 1) / BASE_V), MOD_DURATION) };
 }
 
 export function spellRest(r: number): string {
@@ -245,7 +247,7 @@ export function spellWord(p: WordPlan, refs: Note[][], prev: Note | undefined, o
       const last = i === p.notes.length - 1;
       const step = i === 0 ? p.junction : n.step;
       const sp = step === null ? { onset: '', oct: '' } : stepParts(step);
-      const d = spellDur(n.dur);
+      const d = spellDur(n.dur, i % 2 === 1);
       const rest = last ? (p.zzle ? 0 : p.endRest) : n.rest;
       const what = step === null ? 'first note' : describeStep(step);
       m.push({
@@ -370,7 +372,7 @@ class Parser {
   }
 
   /** onset? vowel octave-mods duration-mods rest */
-  syllable(i: number, first: boolean): R<{ step: number | null; dur: number; rest: number }>[] {
+  syllable(i: number, first: boolean, odd: boolean): R<{ step: number | null; dur: number; rest: number }>[] {
     const out: R<{ step: number | null; dur: number; rest: number }>[] = [];
     const onsets: R<number | null>[] = first ? [{ v: null, end: i }] : this.onsets(i);
     for (const o of onsets)
@@ -380,7 +382,7 @@ class Parser {
           for (const d of this.mods(oct.end, MOD_DURATION))
             for (const r of this.rest(d.end)) {
               const step = o.v === null ? null : o.v + Math.sign(o.v) * oct.v * MAX_STEP;
-              out.push({ v: { step, dur: v.v + 1 + d.v * BASE_V, rest: r.v }, end: r.end });
+              out.push({ v: { step, dur: digitFor(v.v, odd) + 1 + d.v * BASE_V, rest: r.v }, end: r.end });
             }
         }
     return out;
@@ -409,7 +411,7 @@ class Parser {
   stemWord(firstWord: boolean): WordPlan[] {
     const out: WordPlan[] = [];
     const syls = (i: number, acc: { step: number | null; dur: number; rest: number }[]) => {
-      for (const s of this.syllable(i, firstWord && acc.length === 0)) {
+      for (const s of this.syllable(i, firstWord && acc.length === 0, acc.length % 2 === 1)) {
         const notes = [...acc, s.v];
         const finish = (endRest: number, zzle: boolean, at: number) => {
           for (const c of this.copies(at)) {

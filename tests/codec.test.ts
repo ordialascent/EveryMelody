@@ -251,45 +251,45 @@ describe('morphology', () => {
 
   it('spells plain material as syllables', () => {
     expect(name('C4')).toBe('I');
-    expect(name('C4 G4:2')).toBe('Ifa');
-    expect(name('G4 C4:2')).toBe('Ifra');
-    expect(name('C4 D4:9')).toBe('Idiwi'); // w- extends a length
-    expect(name('C4 G5')).toBe('Ifivi'); // v- extends a leap by octaves
+    expect(name('C4 G4:2')).toBe('Ife');
+    expect(name('G4 C4:2')).toBe('Ifre');
+    expect(name('C4 D4:9')).toBe('Idowi'); // w- extends a length
+    expect(name('C4 G5')).toBe('Ifovi'); // v- extends a leap by octaves
   });
 
   it('-zzle: every note but the last twice', () => {
-    expect(name('C4 C4 G4 G4 A4 A4 G4:2')).toBe('Ifididrazzle');
+    expect(name('C4 C4 G4 G4 A4 A4 G4:2')).toBe('Ifodidrezzle');
   });
 
   it('-Cy: the block again, moved by C', () => {
-    expect(name('C4 D4 E4 C4 C4 D4 E4 C4')).toBe('Ididiprily'); // again
-    expect(name('C4 D4 E4 D4 E4 F#4 E4 F#4 G#4')).toBe('Idididydy'); // up a tone, twice
+    expect(name('C4 D4 E4 C4 C4 D4 E4 C4')).toBe('Idodiproly'); // again
+    expect(name('C4 D4 E4 D4 E4 F#4 E4 F#4 G#4')).toBe('Idodidydy'); // up a tone, twice
   });
 
   it('hV: words that point back, with un- and re-', () => {
     // a long phrase, something else, then the long phrase again
     expect(name('C4 E4 G4 E4 D4 F4:2 r C4 r C4 E4 G4 E4 D4 F4:2')).toMatch(/ Ha$/);
-    expect(name('C4 E4 G4:2 r G4 Eb4 C4:2')).toBe('Ipigan Unhife'); // upside down, up a fifth
-    expect(name('C4 E4 G4 B4 r B4 G4 E4 C4')).toBe('Ipifyn Rehi'); // C E, again up a fifth; then all of it backwards
+    expect(name('C4 E4 G4:2 r G4 Eb4 C4:2')).toBe('Ipogan Unhife'); // upside down, up a fifth
+    expect(name('C4 E4 G4 B4 r B4 G4 E4 C4')).toBe('Ipofyn Rehi'); // C E, again up a fifth; then all of it backwards
   });
 
   it('syntax: "on" gives a phrase a new ending', () => {
-    expect(name('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')).toBe('Elidodrotobroo Hi on Fodroo');
+    expect(name('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')).toBe('Elododrutobroo Hi on Fodroo');
   });
 
   it('syntax: "on" can vary a whole run of earlier words, grouping them with "and"', () => {
     const ode =
       'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:3/2 D4:1/2 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:3/2 C4:1/2 C4:2';
-    expect(name(ode)).toBe('Alabadaladrabradra and Draladadaledrilo Hi on Dredrilo');
+    expect(name(ode)).toBe('Alebadeladrebradre and Draledadeledrolo Hi on Dredrolo');
   });
 
   it('lays new material out in phrase-sized words', () => {
     // a scale is one phrase: one word, not fragments
-    expect(name('C4 D4 E4 F4 G4 A4 B4 C5:2')).toBe('Ididibidididiba');
+    expect(name('C4 D4 E4 F4 G4 A4 B4 C5:2')).toBe('Idodibodidodibe');
     // words still repeat across a phrase end when that's the structure
-    expect(name('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2')).toBe('Ididiprily Pibidaly');
+    expect(name('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4:2 E4 F4 G4:2')).toBe('Idodiproly Pibodaly');
     // Mary had a little lamb: three phrases, three words
-    expect(name('E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2')).toBe('Idridrididilila Drilila Digila');
+    expect(name('E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2')).toBe('Idrodridodilola Drilola Digola');
   });
 
   it('encodes long melodies quickly', () => {
@@ -305,9 +305,9 @@ describe('morphology', () => {
   it('syntax: "and" groups phrases so one word can bring them all back', () => {
     const twinkle =
       'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2';
-    expect(name(twinkle)).toBe('Ifididrazzle and Dribridridrazzle Fidribridrazzlely Ha');
+    expect(name(twinkle)).toBe('Ifodidrezzle and Dribrodridrezzle Fidrobridrezzlely Ha');
     // inside a group, members are visible on their own
-    expect(decode('Ipiga and Hi').canonicalName).toBe(decode('Ipiga Hi').canonicalName);
+    expect(decode('Ipoga and Hi').canonicalName).toBe(decode('Ipoga Hi').canonicalName);
   });
 
   it('syntax errors are explained', () => {
@@ -319,17 +319,17 @@ describe('morphology', () => {
   });
 
   it('accepts case, accents and punctuation; words are separated by anything else', () => {
-    const a = decode('Ifididrazzle Dribridridrazzle');
-    expect(decode('ifididrazzle-DRIBRIDRIDRAZZLE').canonicalName).toBe(a.canonicalName);
-    expect(decode('  ifididrazzle,  dribridridrazzle ').isCanonical).toBe(true);
+    const a = decode('Ifodidrezzle Dribrodridrezzle');
+    expect(decode('ifodidrezzle-DRIBRODRIDREZZLE').canonicalName).toBe(a.canonicalName);
+    expect(decode('  ifodidrezzle,  dribrodridrezzle ').isCanonical).toBe(true);
   });
 
   it('treats other valid spellings as aliases', () => {
-    const d = decode('Ilifilidilidra'); // spelled out instead of -zzle
+    const d = decode('Ilofilodilodra'); // spelled out instead of -zzle
     expect(d.isCanonical).toBe(false);
-    expect(d.canonicalName).toBe('Ifididrazzle');
-    expect(decode('Ada').canonicalName).toBe('Idi'); // doubled lengths
-    expect(decode('Idin').canonicalName).toBe('Idi'); // trailing silence
+    expect(d.canonicalName).toBe('Ifodidrezzle');
+    expect(decode('Ade').canonicalName).toBe('Ido'); // doubled lengths
+    expect(decode('Idon').canonicalName).toBe('Ido'); // trailing silence
   });
 
   it('rejects unreadable names', () => {

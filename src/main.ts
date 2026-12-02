@@ -9,6 +9,7 @@ import {
   UP_ONSETS,
   VERSION,
   VOWELS,
+  vowelFor,
   NameError,
   decode,
   describeStep,
@@ -284,7 +285,7 @@ function randomMelody(): Melody {
 $('#random').addEventListener('click', () => setMelody(randomMelody(), 'editor'));
 
 // ---------------------------------------------------------------------------
-// URL hash: #Ilifili-Dilidra
+// URL hash: #Ilofilo-Dilodra
 
 let lastHash = '';
 function updateHash() {
@@ -590,7 +591,12 @@ alphabet.append(
     ],
     [1, 2],
   ),
-  table('Vowel: the length', ['Length (units)', 'Vowel'], VOWELS.map((v, i) => [String(i + 1), v]), [1]),
+  table(
+    'Vowel: the length (alternating, as in flip-flop)',
+    ['Length (units)', '1st, 3rd, 5th… syllable', '2nd, 4th, 6th… syllable'],
+    VOWELS.map((v, i) => [String(i + 1), v, VOWELS[vowelFor(i, true)]]),
+    [1, 2],
+  ),
   table(
     'Consonants after the vowel: the silence after',
     ['Silence (units)', 'Ending'],
