@@ -22,8 +22,13 @@
     <main>
       <section class="hero">
         <p class="eyebrow">Every melody has a name</p>
+        <div id="view" class="view" role="group" aria-label="Show as">
+          <button type="button" data-view="name" aria-pressed="true">Name</button>
+          <button type="button" data-view="phrase" aria-pressed="false">English phrase</button>
+        </div>
         <label class="visually-hidden" for="name">Name</label>
         <textarea id="name" class="name" rows="1" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type a name…"></textarea>
+        <p id="alt" class="alt"></p>
         <p id="status" class="status" aria-live="polite"></p>
         <div id="breakdown" class="breakdown" aria-label="Syllable breakdown"></div>
       </section>
