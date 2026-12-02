@@ -33,6 +33,7 @@ import {
 } from './codec';
 import { commonDuration, formatNotation, midiToName, parseNotation } from './notation';
 import { EXAMPLES } from './examples';
+import { randomTune } from './randomMelody';
 import { PianoRoll } from './ui/pianoRoll';
 import { buildPiano } from './ui/piano';
 import { Player, audioContext, blip } from './audio/synth';
@@ -300,24 +301,11 @@ function flashButton(b: HTMLElement, text: string) {
   setTimeout(() => (b.textContent = old), 1400);
 }
 
-function randomMelody(): Melody {
-  const steps = [0, 0, 1, -1, 2, -2, 2, -2, 3, -3, 4, -4, 5, -5, 7, -7, 12, -12];
-  const durs = [1, 1, 1, 1, 2, 2, 0.5, 0.5, 3, 4];
-  const len = 5 + Math.floor(Math.random() * 7);
-  let p = 60 + Math.floor(Math.random() * 8);
-  const m: Melody = [];
-  for (let i = 0; i < len; i++) {
-    if (i > 0) {
-      let s = steps[Math.floor(Math.random() * steps.length)];
-      if (p + s > 79 || p + s < 50) s = -s;
-      p += s;
-    }
-    m.push({ pitch: p, dur: durs[Math.floor(Math.random() * durs.length)] });
-    if (i < len - 1 && Math.random() < 0.12) m.push({ pitch: null, dur: 1 });
-  }
-  return m;
-}
-$('#random').addEventListener('click', () => setMelody(randomMelody(), 'editor'));
+$('#random').addEventListener('click', () => {
+  const t = randomTune();
+  setMelody(t.melody, 'editor');
+  setStatus(`${noteCount()} Random tune: ${t.description}.`);
+});
 
 // ---------------------------------------------------------------------------
 // URL hash: #Ifdoraza-Rimorireza
