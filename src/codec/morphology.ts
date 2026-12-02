@@ -4,12 +4,12 @@
  *   stem       syllables: onset = step from the previous note, vowel = length,
  *              coda = silence after. The first word of a name starts with a
  *              vowel; every other stem starts with the step from the note before.
- *   -zzle      every note of the stem except the last is sung twice
+ *   -za        every note of the stem except the last is sung twice
  *   -Cy        the last block again, starting C away from where it started
  *              (-ly same pitch, -dy up a whole tone, -dry down a whole tone...)
- *   hV         the phrase V back (hi = previous, ha = 2 back, he = 3 back...)
- *   hV-Ce      ... transposed by C          un-hV  ... upside down
- *   re-hV      ... backwards
+ *   vV         the phrase V back (vi = previous, va = 2 back, ve = 3 back...)
+ *   vV-Ce      ... transposed by C          ul-vV  ... upside down
+ *   ir-vV      ... backwards
  *   any coda   silence at that point
  *
  * What counts as "a phrase back" is decided by the syntax (syntax.ts).
@@ -232,7 +232,7 @@ function expandStemBase(p: StemPlan, start: number): { block: Note[]; perSyllabl
 
 /**
  * Expand one word. `refs` are the phrases an anaphor can point back to (last =
- * "hi"); `prev` is the note before this word (undefined at the very start).
+ * "vi"); `prev` is the note before this word (undefined at the very start).
  */
 export function expandWord(p: WordPlan, refs: Note[][], prev: Note | undefined): { notes: Note[]; blocks: number[] } {
   let block: Note[];
@@ -289,7 +289,7 @@ export function spellWord(p: WordPlan, refs: Note[][], prev: Note | undefined, o
         text,
         kind: 'note',
         label: `${step === null ? '♪' : arrow(step)} ${n.dur}${rest ? ` ·${rest}` : ''}`,
-        gloss: `${what}, ${bare[i] ? 'as long as the note before (no vowel)' : `${units(n.dur)} long`}${restGloss(rest)}${p.zzle && !last ? ' (sung twice: -zzle)' : ''}`,
+        gloss: `${what}, ${bare[i] ? 'as long as the note before (no vowel)' : `${units(n.dur)} long`}${restGloss(rest)}${p.zzle && !last ? ` (sung twice: -${ZZLE})` : ''}`,
         notes: perSyllable[i].map((k) => k + offset),
       });
     });
@@ -298,14 +298,14 @@ export function spellWord(p: WordPlan, refs: Note[][], prev: Note | undefined, o
         text: ZZLE + spellRest(p.endRest),
         kind: 'zzle',
         label: '×2 each',
-        gloss: `-zzle: every note before the last is sung twice${restGloss(p.endRest)}`,
+        gloss: `-${ZZLE}: every note before the last is sung twice${restGloss(p.endRest)}`,
         notes: range(offset, offset + base),
       });
     }
   } else {
     const all = range(offset, offset + base);
-    if (p.inv) m.push({ text: PRE_INV, kind: 'prefix', label: 'upside down', gloss: 'un-: upside down (every step goes the other way)', notes: all });
-    if (p.retro) m.push({ text: PRE_RETRO, kind: 'prefix', label: 'backwards', gloss: 're-: backwards', notes: all });
+    if (p.inv) m.push({ text: PRE_INV, kind: 'prefix', label: 'upside down', gloss: `${PRE_INV}-: upside down (every step goes the other way)`, notes: all });
+    if (p.retro) m.push({ text: PRE_RETRO, kind: 'prefix', label: 'backwards', gloss: `${PRE_RETRO}-: backwards`, notes: all });
     const idx = spellIndex(p.dist);
     const transposed = p.t !== 0;
     m.push({

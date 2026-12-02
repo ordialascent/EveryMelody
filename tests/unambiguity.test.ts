@@ -2,7 +2,7 @@
  * A proof, not a sample: no content word can be read in two ways.
  *
  * The word grammar (syllables, bare consonants, extension syllables, codas,
- * -zzle, copies, anaphors) is regular, so it can be written as a finite
+ * a doubling suffix, copies, anaphors) is regular, so it can be written as a finite
  * automaton in which every accepting path is one reading. A word is ambiguous
  * exactly when two different accepting paths spell the same letters. That is
  * decidable: walk two copies of the automaton in step over the same letters
@@ -17,7 +17,7 @@
  * where the morphemes are, so they don't matter here: the parser turns each
  * split into exactly one value.
  *
- * The sentence level (function words "and", "on") is checked at the end: its
+ * The sentence level (function words, see FW_AND and FW_ON) is checked at the end: its
  * grammar is LL(1), so every sequence of words has at most one tree.
  */
 import { describe, expect, it } from 'vitest';
@@ -39,6 +39,8 @@ import {
   ZZLE,
   parseWord,
   parseSentence,
+  FW_AND,
+  FW_ON,
 } from '../src/codec';
 
 // ---------------------------------------------------------------------------
@@ -363,14 +365,14 @@ describe('unambiguity proof', () => {
   });
 
   it('sentences: one tree per sequence of words (LL(1) grammar, checked exhaustively up to 9 words)', () => {
-    // Name := Constituent+ ; Constituent := Clause ("and" Clause)* ; Clause := C ("on" C)?
+    // Name := Constituent+ ; Constituent := Clause (FW_AND Clause)* ; Clause := C (FW_ON C)?
     // Count trees by brute force for every sequence of C / and / on.
     const count = (t: string[]): number => {
       // trees of Name over t: split into constituents; each constituent into clauses
-      const clause = (x: string[]) => (x.length === 1 && x[0] === 'C' ? 1 : x.length === 3 && x[0] === 'C' && x[1] === 'on' && x[2] === 'C' ? 1 : 0);
+      const clause = (x: string[]) => (x.length === 1 && x[0] === 'C' ? 1 : x.length === 3 && x[0] === 'C' && x[1] === FW_ON && x[2] === 'C' ? 1 : 0);
       const constituent = (x: string[]): number => {
         let n = clause(x);
-        for (let i = 1; i < x.length - 1; i++) if (x[i] === 'and') n += clause(x.slice(0, i)) * constituent(x.slice(i + 1));
+        for (let i = 1; i < x.length - 1; i++) if (x[i] === FW_AND) n += clause(x.slice(0, i)) * constituent(x.slice(i + 1));
         return n;
       };
       const name = (x: string[]): number => {
@@ -381,16 +383,16 @@ describe('unambiguity proof', () => {
       };
       return name(t);
     };
-    const syms = ['C', 'and', 'on'];
+    const syms = ['C', FW_AND, FW_ON];
     let valid = 0;
     for (let len = 1; len <= 9; len++)
       for (let k = 0; k < 3 ** len; k++) {
         const t = Array.from({ length: len }, (_, i) => syms[Math.floor(k / 3 ** i) % 3]);
-        if (t[0] !== 'C') continue; // a first word is always content ("And" is a + nd)
+        if (t[0] !== 'C') continue; // a first word is always content ("Il" is i + l)
         const n = count(t);
         expect(n, t.join(' ')).toBeLessThanOrEqual(1);
         // and the real parser accepts exactly these
-        const words = t.map((x, i) => (x === 'C' ? (i === 0 ? 'idi' : 'hi') : x));
+        const words = t.map((x, i) => (x === 'C' ? (i === 0 ? 'idi' : ANA_HEAD + 'i') : x));
         if (n === 1) {
           valid++;
           expect(() => parseSentence(words), words.join(' ')).not.toThrow();

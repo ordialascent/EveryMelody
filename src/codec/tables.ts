@@ -17,7 +17,7 @@
  * so treat them as frozen once names are in the wild (see VERSION).
  */
 
-export const VERSION = 5;
+export const VERSION = 6;
 
 /** Vowels, shortest to longest. Index i encodes a duration digit i (duration = i + 1 units). */
 export const VOWELS = ['i', 'a', 'e', 'o', 'u', 'ai', 'ea', 'oo'] as const;
@@ -157,16 +157,16 @@ export function describeStep(step: number): string {
  * Morphology (version 2). Words are built from a stem or a back-reference,
  * plus affixes that describe musical structure:
  *
- *   ZZLE      "-zzle"   frequentative: every note but the last is sung twice  (twinkle -> tw-i-i-nkle)
+ *   ZZLE      "-za"     frequentative: every note but the last is sung twice
  *   COPY_NUC  "-Cy"     the last block again, moved by the step spelled by C ("-ly" = same pitch, "-dy" = up a tone)
- *   ANA_HEAD  "h"+V     anaphor: the word V words back (hi = previous word, ha = 2 back, he = 3 back...)
+ *   ANA_HEAD  "v"+V     anaphor: the word V words back (vi = previous word, va = 2 back, ve = 3 back...)
  *   TRANS_NUC "-Ce"     on an anaphor: transposed by the step spelled by C
- *   PRE_INV   "un-"     on an anaphor: upside down (every step reversed)
- *   PRE_RETRO "re-"     on an anaphor: backwards
+ *   PRE_INV   "ul-"     on an anaphor: upside down (every step reversed)
+ *   PRE_RETRO "ir-"     on an anaphor: backwards
  */
-export const ZZLE = 'zzle';
+export const ZZLE = 'za';
 export const COPY_NUC = 'y';
 export const TRANS_NUC = 'e';
-export const ANA_HEAD = 'h';
-export const PRE_INV = 'un';
-export const PRE_RETRO = 're';
+export const ANA_HEAD = 'v';
+export const PRE_INV = 'ul';
+export const PRE_RETRO = 'ir';

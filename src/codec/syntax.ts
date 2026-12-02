@@ -2,21 +2,21 @@
  * Sentence-level syntax: how words combine into a name.
  *
  *   Name        := Constituent+
- *   Constituent := Clause ("and" Clause)*        coordination: one group
- *   Clause      := Content ("on" Content)?       variation: X, ending on Y
+ *   Constituent := Clause ("il" Clause)*         coordination: one group
+ *   Clause      := Content ("om" Content)?       variation: X, with ending Y
  *
  * Content words are stems or anaphors (morphology.ts). Function words are
  * lower-case and vowel-initial. Only the first word of a name may start with a
- * vowel (apart from the "un-" prefix), so a function word can never be read as
+ * vowel (apart from the "ul-" and "ir-" prefixes), so a function word can never be read as
  * a content word, and vice versa.
  *
  *   X on Y      phrase X with its last |Y| notes replaced by Y ("same line,
  *               new ending").
  *   X and Y     X then Y, as ONE constituent: later anaphors count it as one
  *               phrase, so "Ha" can bring back a whole section. Inside the
- *               group, members are visible on their own ("X and Hi" = X twice).
+ *               group, members are visible on their own ("X il Vi" = X twice).
  *
- * "Phrases back" (hi, ha, he...) counts the constituents before the current
+ * "Phrases back" (vi, va, ve...) counts the constituents before the current
  * one, plus the earlier members of the current group.
  *
  * The encoder works phrase by phrase (phrases end at silences and long notes):
@@ -39,14 +39,15 @@ import {
   type WordPlan,
 } from './morphology';
 import { canonicalize, normalizeCanonical, type Canonical, type Melody } from './melody';
+import { ANA_HEAD, PRE_INV, PRE_RETRO } from './tables';
 
-export const FW_AND = 'and';
-export const FW_ON = 'on';
+export const FW_AND = 'il';
+export const FW_ON = 'om';
 export const FUNCTION_WORDS = [FW_AND, FW_ON] as const;
 
 export interface Clause {
   word: WordPlan;
-  /** "on" + tail: replaces the last |tail| notes of `word`. */
+  /** "om" + tail: replaces the last |tail| notes of `word`. */
   tail?: WordPlan;
 }
 export type Constituent = Clause[];
@@ -78,7 +79,7 @@ export function spellSentence(s: Sentence): Spelled {
         tokens.push({
           text: FW_AND,
           plan: null,
-          morphemes: [{ text: FW_AND, kind: 'and', label: 'group', gloss: 'and: joins phrases into one group, so a later hi/ha/he… can bring back the whole group', notes: [] }],
+          morphemes: [{ text: FW_AND, kind: 'and', label: 'group', gloss: `${FW_AND}: joins phrases into one group, so a later ${ANA_HEAD}i/${ANA_HEAD}a/${ANA_HEAD}e… can bring back the whole group`, notes: [] }],
           range: [all.length, all.length],
         });
       }
@@ -104,7 +105,7 @@ export function spellSentence(s: Sentence): Spelled {
         }
         const k = probe!.notes.length;
         if (k >= notes.length) {
-          throw new NameError(`“on” replaces the last ${k} notes, but the phrase before it only has ${notes.length}.`, tokens.length);
+          throw new NameError(`“${FW_ON}” replaces the last ${k} notes, but the phrase before it only has ${notes.length}.`, tokens.length);
         }
         const kept = notes.slice(0, notes.length - k);
         const cut = offset + kept.length;
@@ -113,7 +114,7 @@ export function spellSentence(s: Sentence): Spelled {
         tokens.push({
           text: FW_ON,
           plan: null,
-          morphemes: [{ text: FW_ON, kind: 'on', label: `new ending`, gloss: `on: …but its last ${k} note${k === 1 ? '' : 's'} replaced by the next word`, notes: range(cut, cut + k) }],
+          morphemes: [{ text: FW_ON, kind: 'on', label: `new ending`, gloss: `${FW_ON}: …but its last ${k} note${k === 1 ? '' : 's'} replaced by the next word`, notes: range(cut, cut + k) }],
           range: [cut, cut],
         });
         let tail;
@@ -406,7 +407,7 @@ class Encoder {
     };
   }
 
-  /** Letters a group candidate adds: the "and"s that join the run, plus the new clause. */
+  /** Letters a group candidate adds: the "il"s that join the run, plus the new clause. */
   groupCost(a: number, b: number, word: AnaPlan, i: number, refs: Note[][], tail?: StemPlan, P = 0): number {
     const group = refs.slice(a, b + 1).flat();
     const after = [...refs.slice(0, a), group, ...refs.slice(b + 1)];
@@ -621,8 +622,8 @@ function readContent(w: string | undefined, wi: number, after?: string): WordPla
   if (plans.length === 1) return plans[0];
   if (plans.length > 1) throw new Error(`Internal error: “${w}” can be read ${plans.length} ways.`);
   if (wi === 0 && !/^[aeiou]/.test(w)) throw new NameError(`A name starts with a vowel (the first note has no step to spell), but “${w}” doesn't.`, wi);
-  if (wi > 0 && /^[aeiou]/.test(w) && !w.startsWith('un')) {
-    throw new NameError(`Only the first word starts with a vowel. “${w}” isn't a function word (${FUNCTION_WORDS.join(', ')}) and would need a step, or un-/re-/h- to point back.`, wi);
+  if (wi > 0 && /^[aeiou]/.test(w) && !w.startsWith(PRE_INV) && !w.startsWith(PRE_RETRO)) {
+    throw new NameError(`Only the first word starts with a vowel. “${w}” isn't a function word (${FUNCTION_WORDS.join(', ')}) and would need a step, or ${PRE_INV}-/${PRE_RETRO}-/${ANA_HEAD}- to point back.`, wi);
   }
   const ok = w.slice(0, far);
   throw new NameError(`Can't read “${w}”${ok && far < w.length ? ` past “${ok}”` : ''}.`, wi);

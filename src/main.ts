@@ -21,6 +21,12 @@ import {
   type Canonical,
   type Encoded,
   type Melody,
+  ZZLE,
+  ANA_HEAD,
+  PRE_INV,
+  PRE_RETRO,
+  FW_AND,
+  FW_ON,
 } from './codec';
 import { commonDuration, formatNotation, midiToName, parseNotation } from './notation';
 import { EXAMPLES } from './examples';
@@ -559,8 +565,8 @@ const syntax = table(
   'Syntax: function words relate phrases',
   ['Word', 'Means', 'Example'],
   [
-    ['X on Y', 'phrase X, but its ending replaced by Y', `${named('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')} (Happy Birthday)`],
-    ['X and Y', 'X then Y as one group: a later hi/ha… brings back both', `${named(EXAMPLES[1].notation)} (Twinkle, Twinkle)`],
+    [`X ${FW_ON} Y`, 'phrase X, but its ending replaced by Y', `${named('G4:3/4 G4:1/4 A4 G4 C5 B4:2 G4:3/4 G4:1/4 A4 G4 D5 C5:2')} (Happy Birthday)`],
+    [`X ${FW_AND} Y`, `X then Y as one group: a later ${ANA_HEAD}i/${ANA_HEAD}a… brings back both`, `${named(EXAMPLES[1].notation)} (Twinkle, Twinkle)`],
   ],
   [0],
 );
@@ -569,13 +575,13 @@ const morph = table(
   'Morphology: affixes describe structure',
   ['Affix', 'Means', 'Example'],
   [
-    ['-zzle', 'every note but the last, sung twice', `${named('C4 C4 G4 G4 A4 A4 G4:2')} = C C G G A A G`],
+    [`-${ZZLE}`, 'every note but the last, sung twice', `${named('C4 C4 G4 G4 A4 A4 G4:2')} = C C G G A A G`],
     ['-ly', 'the last block again', `${named('C4 D4 E4 C4 C4 D4 E4 C4')} = (C D E C) twice`],
     ['-dy, -fry…', 'again, moved by that step', `${named('C4 D4 E4 D4 E4 F#4')} = C D E, again up a tone`],
-    ['hi, ha, he…', 'the word 1, 2, 3… back', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r C4 E4 G4 C5 B4:2')} (phrase 1 returns)`],
-    ['h…-de, -fre…', '…moved by that step', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r D4 F#4 A4 D5 C#5:2')} (a tone higher)`],
-    ['un-', '…upside down', `${named('C4 E4 G4:2 r G4 Eb4 C4:2')}`],
-    ['re-', '…backwards', `${named('C4 E4 G4 B4 r B4 G4 E4 C4')}`],
+    [`${ANA_HEAD}i, ${ANA_HEAD}a, ${ANA_HEAD}e…`, 'the word 1, 2, 3… back', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r C4 E4 G4 C5 B4:2')} (phrase 1 returns)`],
+    [`${ANA_HEAD}…-de, -fre…`, '…moved by that step', `${named('C4 E4 G4 C5 B4:2 r A4 F4 D4:2 r D4 F#4 A4 D5 C#5:2')} (a tone higher)`],
+    [`${PRE_INV}-`, '…upside down', `${named('C4 E4 G4:2 r G4 Eb4 C4:2')}`],
+    [`${PRE_RETRO}-`, '…backwards', `${named('C4 E4 G4 B4 r B4 G4 E4 C4')}`],
   ],
   [0],
 );

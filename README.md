@@ -1,6 +1,6 @@
 # EveryMelody
 
-**Every melody has a name.** Play, type, hum or upload a tune and get its name, an English-sounding phrase like *Elodaidrutbroo Hi on Fodroo* (Happy Birthday). Type a name and hear its melody.
+**Every melody has a name.** Play, type, hum or upload a tune and get its name, a phrase in an invented, English-sounding language, like *Elodaidrutbroo Vi om Fodroo* (Happy Birthday). Type a name and hear its melody.
 
 The mapping is **deterministic and reversible**: the same melody always gets the same name, a name gives back exactly one melody, and no two melodies share a name. It works for every melody, of any length, with no dictionary and no database.
 
@@ -8,12 +8,12 @@ Names are **not** one syllable per note. They are built with **morphology** (aff
 
 | Melody | Notes | Name |
 | --- | --: | --- |
-| Twinkle, Twinkle (whole song) | 42 | Ifdodrazzle and Dribrodridrezzle Fidrobridrezzlely Ha |
+| Twinkle, Twinkle (whole song) | 42 | Ifdodraza il Dribrodridreza Fidrobridrezaly Va |
 | Frère Jacques (whole round) | 32 | Addepraly Pabduly Liddrodribrepraly Latretoly |
 | Frère Jacques (first line) | 14 | Iddoprily Pibdely |
 | Mary Had a Little Lamb | 13 | Idrodriddolile Drilola Digle |
-| Ode to Joy (two lines) | 30 | Alebdaledrabredra and Draleddalidrailu Hi on Dredrolai |
-| Happy Birthday | 12 | Elodaidrutbroo Hi on Fodroo |
+| Ode to Joy (two lines) | 30 | Alebdaledrabredra il Draleddalidrailu Vi om Dredrolai |
+| Happy Birthday | 12 | Elodaidrutbroo Vi om Fodroo |
 
 ## How it works
 
@@ -51,48 +51,52 @@ On a corpus of tunes, neighbouring syllables share a vowel 0.3% of the time (62%
 
 | Morpheme | Meaning | Example |
 | --- | --- | --- |
-| `-zzle` | frequentative: every note but the last is sung twice | *Ifdodrazzle* = C C G G A A G |
+| `-za` | frequentative: every note but the last is sung twice | *Ifdodraza* = C C G G A A G |
 | `-ly` | the last block again | *Iddoprily* = (C D E C) twice |
 | `-dy`, `-fry`, … (step + `y`) | the last block again, moved by that step | *Iddody* = C D E, then D E F♯ |
-| `hi`, `ha`, `he`, `ho`, … | anaphor: the phrase 1, 2, 3, 4… back | *Ipgotbran Driprogran **Ha*** |
-| `h…-de`, `h…-fre`, … | …transposed by that step | *Ipgotbran Driprogran **Hade*** |
-| `un-` | …upside down (inverted) | *Ipgen **Unhife*** |
-| `re-` | …backwards (retrograde) | *Ipofyn **Rehi*** |
+| `vi`, `va`, `ve`, `vo`, … | anaphor: the phrase 1, 2, 3, 4… back | *Ipgotbran Driprogran **Va*** |
+| `v…-de`, `v…-fre`, … | …transposed by that step | *Ipgotbran Driprogran **Vade*** |
+| `ul-` | …upside down (inverted) | *Ipgen **Ulvife*** |
+| `ir-` | …backwards (retrograde) | *Ipofyn **Irvi*** |
 
-Affixes stack: *Fidrobridrezzlely* is a stem, with each note doubled, then the whole thing again. Bigger numbers (leaps beyond an octave, lengths above 8, silences above 8, references more than 8 words back) add extension syllables starting with `v`, `w` and `j`, so there are no limits. Codas (`n`, `m`, …) after any morpheme mean silence at that point.
+Affixes stack: *Fidrobridrezaly* is a stem, with each note doubled, then the whole thing again. Bigger numbers (leaps beyond an octave, lengths above 8, silences above 8, references more than 8 words back) add extension syllables starting with `v`, `w` and `j`, so there are no limits. Codas (`n`, `m`, …) after any morpheme mean silence at that point.
 
 ### 4. Syntax: sentences
 
 ```
 Name        := Constituent+
-Constituent := Clause ("and" Clause)*      coordination
-Clause      := Content ("on" Content)?     variation
+Constituent := Clause ("il" Clause)*       coordination
+Clause      := Content ("om" Content)?     variation
 ```
 
 | Construction | Meaning | Example |
 | --- | --- | --- |
-| `X on Y` | phrase X, with its last \|Y\| notes replaced by Y ("same line, new ending") | Happy Birthday: *Elodaidrutbroo **Hi on Fodroo*** |
-| `X and Y` | X then Y as **one constituent**: a later anaphor brings the whole group back | Twinkle: *Ifdodrazzle **and** Dribrodridrezzle Fidrobridrezzlely **Ha*** |
+| `X om Y` | phrase X, with its last \|Y\| notes replaced by Y ("same line, new ending") | Happy Birthday: *Elodaidrutbroo **Vi om Fodroo*** |
+| `X il Y` | X then Y as **one constituent**: a later anaphor brings the whole group back | Twinkle: *Ifdodraza **il** Dribrodridreza Fidrobridrezaly **Va*** |
 
-"Phrases back" (`hi`, `ha`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Ha* is two constituents back, which is the whole *Ifdodrazzle and Dribrodridrezzle* group.
+"Phrases back" (`vi`, `va`, …) counts the constituents before the current one, plus the earlier members of the current group. In the Twinkle example, *Va* is two constituents back, which is the whole *Ifdodraza il Dribrodridreza* group.
 
-Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `and` so it can be pointed at as one phrase. Ode to Joy's first line is two words, and its second line is that line with a new ending:
+Groups are made **retroactively**. When a later phrase repeats or varies a whole run of earlier words, the encoder joins that run with `il` so it can be pointed at as one phrase. Ode to Joy's first line is two words, and its second line is that line with a new ending:
 
-> *Alebdaledrabredra **and** Draleddalidrailu **Hi on** Dredrolai*
+> *Alebdaledrabredra **il** Draleddalidrailu **Vi om** Dredrolai*
 
 A group is only formed if no other word still needs to point at one of its members on its own.
 
-Function words are lower-case and vowel-initial. Only the first word of a name can start with a vowel (other than the `un-` prefix), so function words and content words can never be confused. A stem never runs across a phrase ending (a silence or long note), because joining phrases is syntax's job, not a word's.
+Function words are lower-case and vowel-initial. Only the first word of a name can start with a vowel (other than the `ul-` and `ir-` prefixes), so function words and content words can never be confused.
+
+The small fixed pieces (`il`, `om`, `vi`, `ul-`, `ir-`, `-za`) are made of the language's own sounds rather than borrowed English (*and*, *on*, *hi*, *un-*, *re-*, *-zzle* until version 6). The function words are a vowel plus one of the codas, the shape of a reduced syllable.
+
+A stem never runs across a phrase ending (a silence or long note), because joining phrases is syntax's job, not a word's.
 
 ### 5. Reversibility
 
 - **Decoding** first parses the sentence (function words), then reads each content word with a backtracking parser that finds *every* way to read it. The sounds are chosen so that there is always exactly one.
 - **This is proved, not just tested.** The word grammar is regular, so `tests/unambiguity.test.ts` builds it as a finite automaton in which each accepting path is one reading, and searches the product of the automaton with itself for two different paths over the same letters. There are none, so **no word of any length has two readings**. The automaton is checked against the real parser on thousands of random strings (same number of readings), and the checker is checked too: let `l` be a bare consonant and it finds *illi* (coda *l* or bare *l*?). The sentence grammar is LL(1); the test also enumerates every sequence of up to 9 words. Thousands of random words and sentences round-trip as well.
 - **Encoding** is deterministic and works phrase by phrase (phrases end at silences and long notes):
-  1. If the whole phrase is a repeat, transposition, inversion or retrograde of earlier phrases, or one of them with a new ending, it is named that way (`Hi`, `Hade`, `Unhi…`, `Hi on …`), with earlier words grouped by `and` if needed.
-  2. Otherwise the phrase is new material, laid out by **dynamic programming**: the cheapest sequence of words, counting letters, a cost for each word break inside the phrase (lower after a note longer than the next, a natural sub-phrase point), and penalties for very long words and stray one-note words. Words may use any morphology (`-zzle`, copies, references to phrases already named), and a word may run into the next phrase if it ends exactly at a phrase end (*Pibidaly*).
+  1. If the whole phrase is a repeat, transposition, inversion or retrograde of earlier phrases, or one of them with a new ending, it is named that way (`Vi`, `Vade`, `Ulvi…`, `Vi om …`), with earlier words grouped by `il` if needed.
+  2. Otherwise the phrase is new material, laid out by **dynamic programming**: the cheapest sequence of words, counting letters, a cost for each word break inside the phrase (lower after a note longer than the next, a natural sub-phrase point), and penalties for very long words and stray one-note words. Words may use any morphology (`-za`, copies, references to phrases already named), and a word may run into the next phrase if it ends exactly at a phrase end (*Pibidaly*).
   3. The result is checked: it must expand back to exactly the input.
-- **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilofilo Dilodra* spells out what *Ifdodrazzle* says with an affix, *Idodibodidodibe* writes the vowels that *Iddobdiddoba* leaves out, and *Ade* is *Ido* with doubled lengths.
+- **Aliases.** Other valid spellings decode fine and point to the canonical name. *Ilofilo Dilodra* spells out what *Ifdodraza* says with an affix, *Idodibodidodibe* writes the vowels that *Iddobdiddoba* leaves out, and *Ade* is *Ido* with doubled lengths.
 
 Spaces separate words and matter. Case, accents and punctuation don't: hyphens work as spaces.
 
@@ -130,11 +134,11 @@ The codec in `src/codec/` (`morphology.ts` for words, `syntax.ts` for sentences 
 import { encode, decode, realize } from './src/codec';
 import { parseNotation } from './src/notation';
 
-encode(parseNotation('C4 C4 G4 G4 A4 A4 G4:2')).name; // "Ifdodrazzle"
-decode('Ifdodrazzle').words[0].morphemes;            // stems + "zzle", each with a gloss and its notes
-realize(decode('Ifdodrazzle').canonical, 60);        // back to MIDI pitches + durations
+encode(parseNotation('C4 C4 G4 G4 A4 A4 G4:2')).name; // "Ifdodraza"
+decode('Ifdodraza').words[0].morphemes;              // stems + "za", each with a gloss and its notes
+realize(decode('Ifdodraza').canonical, 60);          // back to MIDI pitches + durations
 ```
 
 Pushes to `main` run the tests and deploy to GitHub Pages through GitHub Actions (`.github/workflows/deploy.yml`).
 
-**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 5`: CV templates and dissimilation; 4 added ablaut; 3 syntax; 2 was morphology only; 1 was one syllable per note).
+**Stability:** the tables in `src/codec/tables.ts` define every name. Changing them renames every melody, so they are versioned (`VERSION = 6`: invented function words and affixes; 5 CV templates and dissimilation; 4 added ablaut; 3 syntax; 2 was morphology only; 1 was one syllable per note).
