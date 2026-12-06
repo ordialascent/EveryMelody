@@ -109,7 +109,8 @@ function setMelody(m: Melody, from: Source) {
   fitName();
   if (from !== 'name' && from !== 'phrase' && from !== 'hash') setStatus(hasNotes ? '' : 'Play some notes, type a name, or pick an example.');
   if (from !== 'notation') {
-    notationEl.value = formatNotation(melody);
+    // Melodies arrive in beats (names are converted with beatLength): show them as they are.
+    notationEl.value = formatNotation(melody, 1);
     notationErr.textContent = '';
   }
   renderBreakdown();
@@ -504,7 +505,10 @@ async function startRecording() {
 function useTranscription(samples: Float32Array, sr: number, msg: HTMLElement) {
   msg.textContent = 'Listening back…';
   setTimeout(() => {
-    const m = transcribe(samples, sr);
+    const raw = transcribe(samples, sr);
+    // Transcription finds lengths, not where the beat is: guess it.
+    const beat = beatLength(raw);
+    const m = raw.map((e) => ({ ...e, dur: e.dur / beat }));
     const notes = m.filter((e) => e.pitch !== null).length;
     if (notes === 0) {
       msg.textContent = 'I couldn’t hear any clear notes. Try humming louder, closer, one note at a time.';

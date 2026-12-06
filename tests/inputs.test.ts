@@ -112,10 +112,29 @@ describe('MIDI files', () => {
     const m = midiToMelody(file);
     expect(encode(m).name).toBe(encode(parseNotation('C4 D4:1/2 r:1/2 E4:2')).name);
   });
+
+  it('keeps quintuplets and triplets from exact files, and gives lengths in beats', () => {
+    const q = 480;
+    const five = Array.from({ length: 5 }, (_, i) => ({ pitch: 60 + i, start: (i * q) / 5, len: q / 5 }));
+    const three = Array.from({ length: 3 }, (_, i) => ({ pitch: 65 + i, start: q + (i * q) / 3, len: q / 3 }));
+    const m = midiToMelody(midiFile([...five, ...three, { pitch: 72, start: 2 * q, len: 2 * q }]));
+    expect(formatNotation(m, 1)).toBe('C4:1/5 C#4:1/5 D4:1/5 D#4:1/5 E4:1/5 F4:1/3 F#4:1/3 G4:1/3 C5:2');
+  });
+
+  it('cleans up played-in files on a 1/12-beat grid', () => {
+    const q = 480;
+    const jitter = [7, -5, 9, -8, 6, -6, 4, -9];
+    const notes = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ pitch: 60 + i, start: i * q + jitter[i], len: q - 20 }));
+    const m = midiToMelody(midiFile(notes));
+    // Snapped to twelfths of a beat, as before; 8 notes over 8 beats.
+    for (const e of m) expect(Math.abs(e.dur * 12 - Math.round(e.dur * 12))).toBeLessThan(1e-9);
+    expect(m.filter((e) => e.pitch !== null)).toHaveLength(8);
+    expect(m.reduce((a, e) => a + e.dur, 0)).toBeCloseTo(8 - 1 / 12, 6);
+  });
 });
 
-describe('beat length with triplets', () => {
-  it('writes triplets as ⅓ and ⅔ of a beat, and plain tunes as before', async () => {
+describe('beat length', () => {
+  it('writes tuplets as ⅓, ⅕, ⅐ …, dotted rhythms as 3/2 1/2, plain tunes as before', async () => {
     const { parseNotation, formatNotation } = await import('../src/notation');
     const { encode, decode, realize } = await import('../src/codec');
     const { beatLength } = await import('../src/notation');
@@ -123,7 +142,11 @@ describe('beat length with triplets', () => {
       'C4:1/3 D4:1/3 E4:1/3 F4 G4 A4',
       'C4 D4 E4:2/3 F4:2/3 G4:2/3 A4 C4:1/3 D4:1/3 E4:1/3 F4:1/3 D4:1/3 C4:1/3 G4:2',
       'C4 D4 E4 F4 G4:2',
-      'C4 D4 E4:2 G4:4',
+      'C4:1/2 D4:1/2 E4 G4:2',
+      'C4:3/2 D4:1/2 E4 F4:3/2 G4:1/2 A4:2',
+      'C4:1/5 D4:1/5 E4:1/5 F4:1/5 G4:1/5 A4 B4 C5:2',
+      'C4:1/7 D4:1/7 E4:1/7 F4:1/7 G4:1/7 A4:1/7 B4:1/7 C5 C5:2',
+      'C4:1/5 D4:1/5 E4:1/5 F4:1/5 G4:1/5 A4:1/3 B4:1/3 C5:1/3 D5:1/4 C5:1/4 B4:1/4 A4:1/4 G4:2',
       'C4:1/3 D4:1/3 E4:1/3 F4 G4 A4 B4:3/2 C5:1/2 D5 E5 F5 G5:3',
       'C4 D4 E4 F4:2 G4 A4 B4 C5:3',
       'C4 D4 E4 F4 G4:2/3 A4:2/3 B4:2/3 C5 D5 C5:4',
