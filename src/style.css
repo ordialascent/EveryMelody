@@ -628,6 +628,15 @@ textarea {
   font-size: 22px;
   margin: 0;
 }
+.how + .how {
+  margin-top: -24px;
+}
+.why {
+  max-width: 720px;
+}
+.why a {
+  color: var(--accent);
+}
 .how[open] summary {
   margin-bottom: 12px;
 }
