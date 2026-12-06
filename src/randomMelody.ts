@@ -3,7 +3,8 @@
  * from musical options:
  *
  * - a key (any tonic) and a scale or mode;
- * - a metre (3/4 or 4/4) and two or four bars of rhythm patterns that fill them;
+ * - a metre (3/4 or 4/4) and two or four bars of rhythm patterns that fill them,
+ *   sometimes with triplets;
  * - a form such as ABAC or AABA, so bars come back (some come back moved up
  *   or down the scale: a sequence);
  * - a walk through the scale that mostly moves by step, sometimes leaps,
@@ -48,6 +49,21 @@ const RHYTHMS: Record<number, number[][]> = {
     [1, 0.5, 0.5, 1, 1], [0.5, 0.5, 0.5, 0.5, 1, 1], [2, 2], [3, 1], [1.5, 0.5, 2],
   ],
 };
+/** Triplets: three notes in the time of two (⅓ + ⅓ + ⅓ = one beat, ⅔ × 3 = two beats). */
+const T = 1 / 3;
+const H = 2 / 3;
+const TRIPLET_RHYTHMS: Record<number, number[][]> = {
+  3: [[T, T, T, 1, 1], [1, T, T, T, 1], [T, T, T, T, T, T, 1]],
+  4: [[T, T, T, 1, 1, 1], [1, 1, T, T, T, 1], [T, T, T, T, T, T, 2], [H, H, H, 1, 1], [1, 1, H, H, H]],
+};
+const TRIPLET_ENDINGS: Record<number, number[][]> = {
+  3: [[T, T, T, 2]],
+  4: [[T, T, T, 1, 2], [H, H, H, 2]],
+};
+/** Chance that a tune uses triplets at all, and then that a new bar does. */
+const TRIPLET_TUNE = 0.3;
+const TRIPLET_BAR = 0.45;
+
 /** Rhythms for the last bar: the final note is held. */
 const ENDINGS: Record<number, number[][]> = {
   3: [[3], [1, 2], [0.5, 0.5, 2]],
@@ -87,6 +103,7 @@ export function randomTune(r: Rand = Math.random): RandomTune {
   const tonic = 57 + Math.floor(r() * 9); // A3 .. F4
   const beats = weighted(r, [[4, 3], [3, 2]] as const);
   const form = weighted(r, FORMS);
+  const triplets = r() < TRIPLET_TUNE;
   const offset = (d: number) => 12 * Math.floor(d / n) + scale[((d % n) + n) % n];
   const pitch = (d: number) => tonic + offset(d);
   const inRange = (d: number) => offset(d) >= LOW && offset(d) <= HIGH;
@@ -117,7 +134,8 @@ export function randomTune(r: Rand = Math.random): RandomTune {
     const base = letter.replace("'", '');
     let bar = bars.get(base);
     if (!bar) {
-      const rhythm = pick(r, (final ? ENDINGS : RHYTHMS)[beats]);
+      const trip = triplets && r() < TRIPLET_BAR;
+      const rhythm = pick(r, (trip ? (final ? TRIPLET_ENDINGS : TRIPLET_RHYTHMS) : final ? ENDINGS : RHYTHMS)[beats]);
       const first = i === 0 ? [last] : walk(last, 1);
       bar = { rhythm, degrees: [...first, ...walk(first[0], rhythm.length - 1)] };
       bars.set(base, bar);
@@ -155,6 +173,6 @@ export function randomTune(r: Rand = Math.random): RandomTune {
 
   return {
     melody,
-    description: `${NOTE_NAMES[tonic % 12]} ${scaleName}, ${beats}/4, ${form.join(' ')}`,
+    description: `${NOTE_NAMES[tonic % 12]} ${scaleName}, ${beats}/4${melody.some((e) => Math.abs(e.dur * 3 - Math.round(e.dur * 3)) < 1e-9 && !Number.isInteger(e.dur * 2)) ? ' with triplets' : ''}, ${form.join(' ')}`,
   };
 }

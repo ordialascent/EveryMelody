@@ -65,11 +65,11 @@ function formatDur(x: number): string {
 }
 
 /**
- * Format a melody as text. Durations are divided by `beat` (default: the most
- * common note length, so that it reads as 1 beat).
+ * Format a melody as text. Durations are divided by `beat` (default: see
+ * beatLength, so the most common note reads as 1 beat, or triplets as ⅓ or ⅔).
  */
 export function formatNotation(melody: Melody, beat?: number): string {
-  const unit = beat ?? commonDuration(melody);
+  const unit = beat ?? beatLength(melody);
   return melody.map((e) => (e.pitch === null ? 'r' : midiToName(e.pitch)) + formatDur(e.dur / unit)).join(' ');
 }
 
@@ -81,4 +81,45 @@ export function commonDuration(melody: Melody): number {
   let bestN = -1;
   for (const [d, n] of counts) if (n > bestN || (n === bestN && d < best)) [best, bestN] = [d, n];
   return best;
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b));
+const whole = (x: number) => near(x, Math.round(x));
+/** A plain length in beats: whole beats, halves or quarters. */
+const plain = (x: number) => [1, 2, 4].some((q) => whole(x * q));
+
+/**
+ * Do these lengths read as triplets with a beat of `b`? Every note must be a
+ * plain length or a third (⅓, ⅔, 4⅓…), the thirds must come in runs that add
+ * up to whole beats, and there must be both kinds.
+ */
+function readsAsTriplets(melody: Melody, b: number): boolean {
+  let run = 0;
+  let thirds = false;
+  let plains = false;
+  for (const e of melody) {
+    const x = e.dur / b;
+    if (plain(x)) {
+      if (!whole(run)) return false;
+      run = 0;
+      plains = true;
+    } else if (whole(x * 3)) {
+      run += x;
+      thirds = true;
+    } else return false;
+  }
+  return thirds && plains && whole(run);
+}
+
+/**
+ * The length to call one beat when writing a melody out: usually the most
+ * common note length. If the tune has triplets (three notes in the time of
+ * one beat, or of two), the beat is chosen so that they read as ⅓ and ⅔ and
+ * everything else as plain beats.
+ */
+export function beatLength(melody: Melody): number {
+  const u = commonDuration(melody);
+  // u may itself be a triplet (×3, ×1.5), or a plain note in a tune with triplets elsewhere.
+  for (const k of [3, 1.5, 1, 2, 0.5, 4, 0.25]) if (readsAsTriplets(melody, k * u)) return k * u;
+  return u;
 }
