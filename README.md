@@ -227,7 +227,7 @@ Each word carries log₂ of its list's size in bits.
 
 ## Input methods
 
-- **Piano**: click the on-screen keyboard or use the computer keyboard (`A`–`K` and `W E T Y U`; `Z`/`X` change octave; `1`–`8` set the length; `Space` adds a rest).
+- **Piano**: click the on-screen keyboard or use the computer keyboard (`A`–`K` and `W E T Y U`; `Z`/`X` change octave; `1`–`9` and `0` set the length, including ⅓ and ⅔ for triplets; `Space` adds a rest).
 - **Notation**: `C4 D4 E4:2 r G4:1/2 F#4:1.5 Bb3`. Each note is a pitch plus an optional length in beats.
 - **Sing / hum**: microphone → YIN pitch tracking → note segmentation → rhythm quantisation. Everything runs in the browser.
 - **Audio file**: the same pipeline, for any format the browser can decode.

@@ -32,7 +32,7 @@ import {
   fromEnglish,
   toEnglish,
 } from './codec';
-import { commonDuration, formatNotation, midiToName, parseNotation } from './notation';
+import { beatLength, formatNotation, midiToName, parseNotation } from './notation';
 import { EXAMPLES } from './examples';
 import { randomTune } from './randomMelody';
 import { PianoRoll } from './ui/pianoRoll';
@@ -86,7 +86,7 @@ function firstPitch(m: Melody): number | null {
 /** Concrete melody (in beats) for a canonical melody: most common note length = 1 beat. */
 function melodyFromCanonical(c: Canonical, start: number): Melody {
   const m = realize(c, start);
-  const beat = commonDuration(m);
+  const beat = beatLength(m);
   return m.map((e) => ({ pitch: e.pitch, dur: e.dur / beat }));
 }
 
@@ -349,7 +349,9 @@ tabs.forEach((t) =>
 
 const DURS: [number, string][] = [
   [0.25, '¼'],
+  [1 / 3, '⅓'],
   [0.5, '½'],
+  [2 / 3, '⅔'],
   [0.75, '¾'],
   [1, '1'],
   [1.5, '1½'],
@@ -364,7 +366,8 @@ const durButtons = DURS.map(([v, label], i) => {
   b.type = 'button';
   b.setAttribute('role', 'radio');
   b.textContent = label;
-  b.title = `${v} beat${v === 1 ? '' : 's'} (key ${i + 1})`;
+  const triplet = Math.abs(v * 3 - Math.round(v * 3)) < 1e-9 && !Number.isInteger(v);
+  b.title = `${label} beat${v === 1 ? '' : 's'}${triplet ? ' (triplet: three in the time of two)' : ''} (key ${(i + 1) % 10})`;
   b.addEventListener('click', () => selectDur(v));
   durWrap.appendChild(b);
   return b;
@@ -399,7 +402,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'x') octaveBase = Math.min(84, octaveBase + 12);
   else if (k === ' ') addEvent(null);
   else if (k === 'backspace') setMelody(melody.slice(0, -1), 'editor');
-  else if (/^[1-8]$/.test(k)) selectDur(DURS[Number(k) - 1][0]);
+  else if (/^[0-9]$/.test(k)) selectDur(DURS[(Number(k) + 9) % 10][0]);
   else if (k === 'enter') togglePlay();
   else return;
   e.preventDefault();

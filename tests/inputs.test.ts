@@ -113,3 +113,27 @@ describe('MIDI files', () => {
     expect(encode(m).name).toBe(encode(parseNotation('C4 D4:1/2 r:1/2 E4:2')).name);
   });
 });
+
+describe('beat length with triplets', () => {
+  it('writes triplets as ⅓ and ⅔ of a beat, and plain tunes as before', async () => {
+    const { parseNotation, formatNotation } = await import('../src/notation');
+    const { encode, decode, realize } = await import('../src/codec');
+    const { beatLength } = await import('../src/notation');
+    for (const t of [
+      'C4:1/3 D4:1/3 E4:1/3 F4 G4 A4',
+      'C4 D4 E4:2/3 F4:2/3 G4:2/3 A4 C4:1/3 D4:1/3 E4:1/3 F4:1/3 D4:1/3 C4:1/3 G4:2',
+      'C4 D4 E4 F4 G4:2',
+      'C4 D4 E4:2 G4:4',
+      'C4:1/3 D4:1/3 E4:1/3 F4 G4 A4 B4:3/2 C5:1/2 D5 E5 F5 G5:3',
+      'C4 D4 E4 F4:2 G4 A4 B4 C5:3',
+      'C4 D4 E4 F4 G4:2/3 A4:2/3 B4:2/3 C5 D5 C5:4',
+      'C4 D4 E4:2/3 F4:2/3 G4:2/3 A4 B4 C5:2',
+    ]) {
+      expect(formatNotation(parseNotation(t))).toBe(t);
+      // From a name too: the decoded melody is written the same way.
+      const m = realize(decode(encode(parseNotation(t)).name).canonical, 60);
+      const beat = beatLength(m);
+      expect(formatNotation(m.map((e) => ({ ...e, dur: e.dur / beat })))).toBe(t);
+    }
+  });
+});
