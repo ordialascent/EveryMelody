@@ -104,11 +104,31 @@ export function parseMidiNotes(data: ArrayBuffer): { notes: MidiNote[]; ppq: num
   return { notes, ppq };
 }
 
-/** Highest-note-wins reduction to a monophonic line, quantised to a 1/12-beat grid. */
+/** Beat subdivisions to try, coarse to fine: sixteenths, triplets, quintuplets, septuplets and mixes. */
+const SUBDIVISIONS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 15, 16, 20, 21, 24, 28, 30, 32, 35, 40, 42, 48, 56, 60];
+
+/**
+ * The beat subdivision of a file: the coarsest that every note start and end
+ * sits on, within a couple of ticks. Files exported from notation software
+ * fit exactly (quintuplets included); played-in files usually fit nothing,
+ * and get the 1/12-beat grid (sixteenths and triplets).
+ */
+export function midiSubdivision(ticks: number[], ppq: number): number {
+  const tol = Math.max(1, ppq / 240);
+  for (const s of SUBDIVISIONS) {
+    const step = ppq / s;
+    if (step < 4 * tol) break;
+    if (ticks.every((t) => Math.abs(t - Math.round(t / step) * step) <= tol)) return s;
+  }
+  return 12;
+}
+
+/** Highest-note-wins reduction to a monophonic line, in beats, quantised to the file's grid. */
 export function midiToMelody(data: ArrayBuffer, maxNotes = 400): Melody {
   const { notes, ppq } = parseMidiNotes(data);
   if (notes.length === 0) throw new Error('No notes found in this MIDI file.');
-  const grid = Math.max(1, ppq / 12);
+  const sub = midiSubdivision(notes.flatMap((n) => [n.start, n.end]), ppq);
+  const grid = ppq / sub;
   const q = (t: number) => Math.round(t / grid);
   const byStart = new Map<number, MidiNote>();
   for (const n of notes) {
@@ -121,8 +141,8 @@ export function midiToMelody(data: ArrayBuffer, maxNotes = 400): Melody {
   line.forEach((n, i) => {
     const next = line[i + 1];
     const end = next ? Math.min(n.end, next.start) : n.end;
-    melody.push({ pitch: n.pitch, dur: end - n.start });
-    if (next && next.start > end) melody.push({ pitch: null, dur: next.start - end });
+    melody.push({ pitch: n.pitch, dur: (end - n.start) / sub });
+    if (next && next.start > end) melody.push({ pitch: null, dur: (next.start - end) / sub });
   });
   return melody;
 }
